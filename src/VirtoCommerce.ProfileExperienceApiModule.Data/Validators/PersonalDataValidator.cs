@@ -27,6 +27,8 @@ namespace VirtoCommerce.ProfileExperienceApiModule.Data.Validators
                 RuleFor(x => x.FirstName).MatchesNamePattern(options.NameValidationPattern);
                 RuleFor(x => x.LastName).MatchesNamePattern(options.NameValidationPattern);
                 RuleFor(x => x.MiddleName).MatchesNamePattern(options.NameValidationPattern);
+                // shown as the contact's title in the back office
+                RuleFor(x => x.FullName).MatchesNamePattern(options.NameValidationPattern);
             });
         }
     }
