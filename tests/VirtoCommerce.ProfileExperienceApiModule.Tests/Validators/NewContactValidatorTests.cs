@@ -45,6 +45,38 @@ namespace VirtoCommerce.ProfileExperienceApiModule.Tests.Validators
             result.ShouldHaveValidationErrorFor(x => x.LastName);
         }
 
+        // The back office shows these as the contact's title (VCST-7048)
+        [Theory]
+        [InlineData("{{constructor.constructor('alert(1)')()}}")]
+        [InlineData("John <b>Doe</b>")]
+        public void Contact_WithMarkupInFullNameOrName_Fails(string value)
+        {
+            var validator = CreateValidator();
+            var contact = CreateValidContact();
+            contact.FullName = value;
+            contact.Name = value;
+            contact.MiddleName = value;
+
+            var result = validator.TestValidate(contact);
+
+            result.ShouldHaveValidationErrorFor(x => x.FullName);
+            result.ShouldHaveValidationErrorFor(x => x.Name);
+            result.ShouldHaveValidationErrorFor(x => x.MiddleName);
+        }
+
+        [Fact]
+        public void Contact_WithInternationalFullName_Passes()
+        {
+            var validator = CreateValidator();
+            var contact = CreateValidContact();
+            contact.FullName = "José O'Brien-Müller Jr.";
+            contact.Name = contact.FullName;
+
+            var result = validator.TestValidate(contact);
+
+            result.ShouldNotHaveAnyValidationErrors();
+        }
+
         [Fact]
         public void Contact_WithNumbersInName_FailsNamePattern()
         {
