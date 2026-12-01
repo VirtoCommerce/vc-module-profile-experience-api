@@ -22,6 +22,13 @@ namespace VirtoCommerce.ProfileExperienceApiModule.Data.Commands
                 return IdentityResult.Failed(new IdentityError { Description = "It is forbidden to edit this user." });
             }
 
+            request.ApplicationUser.UserType = "Customer";
+            request.ApplicationUser.Roles = [];
+            request.ApplicationUser.SecurityStamp = null;
+            request.ApplicationUser.PasswordHash = null;
+            request.ApplicationUser.EmailConfirmed = false;
+            request.ApplicationUser.IsAdministrator = false;
+
             using (var userManager = _userManagerFactory())
                 return await userManager.UpdateAsync(request.ApplicationUser);
         }

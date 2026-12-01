@@ -23,7 +23,7 @@ namespace VirtoCommerce.ProfileExperienceApiModule.Data.Schemas
             Field(x => x.Email, true);
             Field(x => x.EmailConfirmed);
             Field(x => x.Id);
-            Field(x => x.IsAdministrator);
+            //Field(x => x.IsAdministrator);
             Field(x => x.LockoutEnabled);
             Field<DateTimeGraphType>("lockoutEnd", resolve: x => x.Source.LockoutEnd);
             Field(x => x.MemberId, true);
@@ -37,7 +37,7 @@ namespace VirtoCommerce.ProfileExperienceApiModule.Data.Schemas
             Field(x => x.PhotoUrl, true);
             Field<ListGraphType<RoleType>>("roles", resolve: x => x.Source.Roles);
             Field<ListGraphType<StringGraphType>>("permissions", resolve: x => x.Source.Roles?.SelectMany(r => r.Permissions?.Select(p => p.Name)).Distinct(), description: "Account permissions");
-            Field(x => x.SecurityStamp);
+            //Field(x => x.SecurityStamp);
             Field(x => x.StoreId, true);
             Field(x => x.TwoFactorEnabled);
             Field(x => x.UserName);

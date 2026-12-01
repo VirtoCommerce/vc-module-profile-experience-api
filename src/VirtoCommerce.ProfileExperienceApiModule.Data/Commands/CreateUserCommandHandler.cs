@@ -19,6 +19,13 @@ namespace VirtoCommerce.ProfileExperienceApiModule.Data.Commands
 
         public virtual async Task<IdentityResult> Handle(CreateUserCommand request, CancellationToken cancellationToken)
         {
+            request.ApplicationUser.UserType = "Customer";
+            request.ApplicationUser.Roles = [];
+            request.ApplicationUser.SecurityStamp = null;
+            request.ApplicationUser.PasswordHash = null;
+            request.ApplicationUser.EmailConfirmed = false;
+            request.ApplicationUser.IsAdministrator = false;
+
             var result = await _accountService.CreateAccountAsync(request.ApplicationUser);
 
             if (result.Succeeded)
