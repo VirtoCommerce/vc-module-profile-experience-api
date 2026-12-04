@@ -33,7 +33,8 @@ namespace VirtoCommerce.ProfileExperienceApiModule.Data.Commands
             var validator = new InlineValidator<UpdateMemberAddressesCommand>();
             validator.RuleFor(x => x.Addresses)
                 .Must(x => x == null || x.Count <= MaxAddressesPerCommand)
-                .WithMessage($"No more than {MaxAddressesPerCommand} addresses can be saved at once.");
+                .WithMessage($"No more than {MaxAddressesPerCommand} addresses can be saved at once.")
+                .WithErrorCode(ModuleConstants.ValidationErrorCodes.TooManyAddresses);
             validator.RuleForEach(x => x.Addresses).SetValidator(_addressValidator);
 
             await validator.ValidateAndThrowAsync(request, cancellationToken);

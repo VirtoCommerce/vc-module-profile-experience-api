@@ -13,6 +13,11 @@ namespace VirtoCommerce.ProfileExperienceApiModule.Data.Validators
     public class NewContactValidator : AbstractValidator<Contact>
     {
         public NewContactValidator(IOptions<InputValidationOptions> validationOptions)
+            : this(validationOptions, new AddressValidator(validationOptions))
+        {
+        }
+
+        public NewContactValidator(IOptions<InputValidationOptions> validationOptions, AddressValidator addressValidator)
         {
             var options = validationOptions.Value;
             var hasNamePattern = !string.IsNullOrWhiteSpace(options.NameValidationPattern);
@@ -40,7 +45,7 @@ namespace VirtoCommerce.ProfileExperienceApiModule.Data.Validators
                 .WithMessage("Invalid email format")
                 .WithErrorCode(ModuleConstants.ValidationErrorCodes.InvalidEmail);
 
-            RuleForEach(x => x.Addresses).SetValidator(new AddressValidator(validationOptions));
+            RuleForEach(x => x.Addresses).SetValidator(addressValidator);
 
             When(_ => hasNamePattern, () =>
             {

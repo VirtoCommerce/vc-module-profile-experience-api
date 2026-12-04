@@ -344,11 +344,27 @@ namespace VirtoCommerce.ProfileExperienceApiModule.Data.Authorization
             return effectiveStatus != null && !CustomerModuleConstants.MembershipStatuses.IsBlocking(effectiveStatus);
         }
 
+        /// <summary>
+        /// Whether the contact is an active member of no organization other than the given one.
+        /// Organizations where it was only invited, rejected the invite or was removed do not count.
+        /// </summary>
         private async Task<bool> BelongsOnlyToOrganizationAsync(string contactId, string organizationId, UserManager<ApplicationUser> userManager)
         {
-            var contact = await GetCustomerAsync(contactId, userManager) as Contact;
+            if (await GetCustomerAsync(contactId, userManager) is not Contact contact)
+            {
+                return false;
+            }
 
-            return contact?.Organizations?.All(x => x.EqualsIgnoreCase(organizationId)) == true;
+            foreach (var otherOrganizationId in contact.Organizations?.Where(x => !x.EqualsIgnoreCase(organizationId)) ?? [])
+            {
+                var status = await GetEffectiveMembershipStatusAsync(contact, otherOrganizationId);
+                if (status != null && !CustomerModuleConstants.MembershipStatuses.IsBlocking(status))
+                {
+                    return false;
+                }
+            }
+
+            return true;
         }
 
         /// <summary>Whether the caller is an active member of the organization and the target contact has a pending invite to it.</summary>

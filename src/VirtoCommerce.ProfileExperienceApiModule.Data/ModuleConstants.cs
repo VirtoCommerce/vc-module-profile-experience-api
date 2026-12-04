@@ -41,6 +41,7 @@ namespace VirtoCommerce.ProfileExperienceApiModule.Data
             public const string InvalidEmail = "InvalidEmail";
             public const string EmailNotConfirmed = "EmailNotConfirmed";
             public const string EmailChangeNotAllowed = "EmailChangeNotAllowed";
+            public const string TooManyAddresses = "TooManyAddresses";
         }
     }
 }

@@ -12,6 +12,11 @@ namespace VirtoCommerce.ProfileExperienceApiModule.Data.Validators
     public class OrganizationValidator : AbstractValidator<Organization>
     {
         public OrganizationValidator(IOptions<InputValidationOptions> validationOptions)
+            : this(validationOptions, new AddressValidator(validationOptions))
+        {
+        }
+
+        public OrganizationValidator(IOptions<InputValidationOptions> validationOptions, AddressValidator addressValidator)
         {
             var options = validationOptions.Value;
             var hasOrgNamePattern = !string.IsNullOrWhiteSpace(options.OrganizationNameValidationPattern);
@@ -26,7 +31,7 @@ namespace VirtoCommerce.ProfileExperienceApiModule.Data.Validators
                 .WithMessage("Invalid email format")
                 .WithErrorCode(ModuleConstants.ValidationErrorCodes.InvalidEmail);
 
-            RuleForEach(x => x.Addresses).SetValidator(new AddressValidator(validationOptions));
+            RuleForEach(x => x.Addresses).SetValidator(addressValidator);
 
             When(_ => options.EnableNoHtmlTagsValidation, () =>
             {

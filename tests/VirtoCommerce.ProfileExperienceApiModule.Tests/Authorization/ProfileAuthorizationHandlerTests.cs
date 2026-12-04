@@ -219,6 +219,34 @@ namespace VirtoCommerce.ProfileExperienceApiModule.Tests.Authorization
         }
 
         [Fact]
+        public async Task DeleteContact_ContactRemovedFromOtherOrganization_Succeeds()
+        {
+            // Arrange — a removed membership leaves the organization in Contact.Organizations; it does not count
+            const string otherOrg = "org-2";
+            SetupCurrentContact(new Contact { Id = ContactId, Organizations = [OrgId] });
+            SetupContact(OtherContactId, new Contact
+            {
+                Id = OtherContactId,
+                Organizations = [OrgId, otherOrg],
+                SecurityAccounts = [new ApplicationUser { Id = OtherUserId, MemberId = OtherContactId }],
+            });
+            _membershipSearchServiceMock
+                .Setup(x => x.SearchAsync(
+                    It.Is<OrganizationMembershipSearchCriteria>(c => c.UserIds != null && c.UserIds.Contains(OtherUserId) && c.OrganizationId == otherOrg),
+                    It.IsAny<bool>()))
+                .ReturnsAsync(new OrganizationMembershipSearchResult
+                {
+                    Results = [new OrganizationMembership { UserId = OtherUserId, OrganizationId = otherOrg, Status = ModuleConstants.MembershipStatuses.Deleted }],
+                });
+
+            // Act
+            var authContext = await HandleAsync(new DeleteContactCommand(OtherContactId), OrgClaim(OrgId));
+
+            // Assert
+            Assert.True(authContext.HasSucceeded);
+        }
+
+        [Fact]
         public async Task DeleteContact_ContactOnlyInCurrentOrganization_Succeeds()
         {
             // Arrange

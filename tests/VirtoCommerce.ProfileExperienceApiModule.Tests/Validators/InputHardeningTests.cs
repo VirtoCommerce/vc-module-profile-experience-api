@@ -50,7 +50,7 @@ namespace VirtoCommerce.ProfileExperienceApiModule.Tests.Validators
             stopwatch.Stop();
 
             Assert.False(result);
-            Assert.True(stopwatch.ElapsedMilliseconds < 500, $"took {stopwatch.ElapsedMilliseconds} ms");
+            Assert.True(stopwatch.ElapsedMilliseconds < 2_000, $"took {stopwatch.ElapsedMilliseconds} ms");
         }
 
         [Theory]

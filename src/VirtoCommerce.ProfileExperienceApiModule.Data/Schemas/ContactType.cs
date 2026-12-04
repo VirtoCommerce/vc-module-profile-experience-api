@@ -12,6 +12,7 @@ using VirtoCommerce.CustomerModule.Core.Extensions;
 using VirtoCommerce.CustomerModule.Core.Model;
 using VirtoCommerce.CustomerModule.Core.Model.Search;
 using VirtoCommerce.CustomerModule.Core.Services;
+using VirtoCommerce.Platform.Core;
 using VirtoCommerce.Platform.Core.Common;
 using VirtoCommerce.Platform.Core.Security;
 using VirtoCommerce.ProfileExperienceApiModule.Data.Aggregates;
@@ -108,10 +109,10 @@ public class ContactType : MemberBaseType<ContactAggregate>
 
         #region Organizations
 
-        // A contact's organization list is personal: only the contact itself sees it
+        // A contact's organization list is personal: only the contact itself (or an administrator) sees it
         Field<ListGraphType<StringGraphType>>("organizationsIds")
             .ResolveAsync(async context =>
-                await IsCurrentUser(context)
+                await CanReadOrganizationList(context)
                     ? await GetContactOrganizationIdsAsync(context, organizationMembershipSearchService, statuses: null)
                     : []);
 
@@ -127,7 +128,7 @@ public class ContactType : MemberBaseType<ContactAggregate>
             var response = AbstractTypeFactory<MemberSearchResult>.TryCreateInstance();
             var query = context.GetSearchMembersQuery<SearchOrganizationsQuery>();
             var statuses = context.GetArgument<IList<string>>("statuses");
-            var organizationIds = await IsCurrentUser(context)
+            var organizationIds = await CanReadOrganizationList(context)
                 ? await GetContactOrganizationIdsAsync(context, organizationMembershipSearchService, statuses)
                 : [];
 
@@ -440,6 +441,12 @@ public class ContactType : MemberBaseType<ContactAggregate>
         }
 
         return await _customerPreferenceService.GetSelectedAddressId(context.GetCurrentUserId(), context.GetCurrentOrganizationId());
+    }
+
+    private async Task<bool> CanReadOrganizationList(IResolveFieldContext<ContactAggregate> context)
+    {
+        return context.GetCurrentPrincipal()?.IsInRole(PlatformConstants.Security.SystemRoles.Administrator) == true
+            || await IsCurrentUser(context);
     }
 
     private async Task<bool> IsCurrentUser(IResolveFieldContext<ContactAggregate> context)

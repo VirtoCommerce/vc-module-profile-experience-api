@@ -14,6 +14,7 @@ using VirtoCommerce.Platform.Core.Settings;
 using VirtoCommerce.ProfileExperienceApiModule.Data.Aggregates;
 using VirtoCommerce.ProfileExperienceApiModule.Data.Aggregates.Contact;
 using VirtoCommerce.ProfileExperienceApiModule.Data.Commands;
+using VirtoCommerce.NotificationsModule.Core.Types;
 using VirtoCommerce.ProfileExperienceApiModule.Data.Configuration;
 using VirtoCommerce.ProfileExperienceApiModule.Data.Validators;
 using VirtoCommerce.StoreModule.Core.Model;
@@ -81,6 +82,31 @@ namespace VirtoCommerce.ProfileExperienceApiModule.Tests.Handlers
             // Assert
             Assert.True(result);
             notificationSender.Verify(x => x.ScheduleSendNotificationAsync(It.IsAny<NotificationsModule.Core.Model.Notification>()), Times.Never);
+        }
+
+        [Fact]
+        public async Task SendVerifyEmail_UnconfirmedInStoreWithoutVerification_SendsMail()
+        {
+            // Arrange — accepting an organization invite needs a confirmed email, also in stores that skip verification at registration
+            var user = new ApplicationUser { Id = UserId, StoreId = "store-1", Email = "anna@acme.com", EmailConfirmed = false };
+            var userManager = CreateUserManager(user);
+            userManager.Setup(x => x.GenerateEmailConfirmationTokenAsync(user)).ReturnsAsync("token");
+            var storeService = new Mock<IStoreService>();
+            storeService
+                .Setup(x => x.GetAsync(It.IsAny<IList<string>>(), It.IsAny<string>(), It.IsAny<bool>()))
+                .ReturnsAsync([new Store { Id = "store-1", Url = "https://shop.example", Email = "shop@example.com", Settings = [new ObjectSettingEntry(StoreSettings.EmailVerificationEnabled) { Value = false }] }]);
+            var notificationSearch = new Mock<INotificationSearchService>();
+            notificationSearch
+                .Setup(x => x.SearchNotificationsAsync(It.IsAny<NotificationsModule.Core.Model.NotificationSearchCriteria>()))
+                .ReturnsAsync(new NotificationsModule.Core.Model.NotificationSearchResult { Results = [new ConfirmationEmailNotification()], TotalCount = 1 });
+            var notificationSender = new Mock<INotificationSender>();
+            var handler = new SendVerifyEmailCommandHandler(() => userManager.Object, storeService.Object, notificationSearch.Object, notificationSender.Object);
+
+            // Act
+            await handler.Handle(new SendVerifyEmailCommand("store-1", null, null, UserId), CancellationToken.None);
+
+            // Assert
+            notificationSender.Verify(x => x.ScheduleSendNotificationAsync(It.IsAny<NotificationsModule.Core.Model.Notification>()), Times.Once);
         }
 
         [Fact]

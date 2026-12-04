@@ -85,11 +85,12 @@ namespace VirtoCommerce.ProfileExperienceApiModule.Data.Commands
         /// </summary>
         protected virtual async Task<bool> IsLockedPendingEmailVerificationAsync(ApplicationUser user, Contact contact)
         {
-            if (contact != null && contact.Status != ModuleConstants.ContactStatuses.Locked)
+            if (contact != null)
             {
-                return false;
+                return contact.Status == ModuleConstants.ContactStatuses.Locked;
             }
 
+            // An account without a contact (createUser) was locked by the store's required verification flow
             var store = await _storeService.GetByIdAsync(user.StoreId);
 
             return store?.GetEmailVerificationFlow() == ModuleConstants.RegistrationFlows.EmailVerificationRequired;

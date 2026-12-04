@@ -34,6 +34,8 @@ namespace VirtoCommerce.ProfileExperienceApiModule.Data.Schemas;
 
 public class OrganizationType : MemberBaseType<OrganizationAggregate>
 {
+    private readonly IDataLoaderContextAccessor _dataLoader;
+
     public OrganizationType(
         IStoreService storeService,
         IDynamicPropertyResolverService dynamicPropertyResolverService,
@@ -45,6 +47,8 @@ public class OrganizationType : MemberBaseType<OrganizationAggregate>
         IDataLoaderContextAccessor dataLoader)
         : base(storeService, dynamicPropertyResolverService, memberAddressService)
     {
+        _dataLoader = dataLoader;
+
         Name = "Organization";
         Description = "Organization info";
 
@@ -154,10 +158,14 @@ public class OrganizationType : MemberBaseType<OrganizationAggregate>
             return false;
         }
 
+        // One check per organization and request: contacts, addresses and default addresses ask the same question
+        var organizationAggregate = context.Source;
         var authorizationService = context.RequestServices.GetRequiredService<IAuthorizationService>();
-        var result = await authorizationService.AuthorizeAsync(principal, context.Source, new ProfileAuthorizationRequirement());
+        var loader = _dataLoader.Context.GetOrAddLoader(
+            $"CanReadOrganizationDetails:{organizationAggregate.Organization.Id}",
+            async () => (await authorizationService.AuthorizeAsync(principal, organizationAggregate, new ProfileAuthorizationRequirement())).Succeeded);
 
-        return result.Succeeded;
+        return await loader.LoadAsync().GetResultAsync();
     }
 
     private static async Task<object> ResolveContactsConnectionAsync(
