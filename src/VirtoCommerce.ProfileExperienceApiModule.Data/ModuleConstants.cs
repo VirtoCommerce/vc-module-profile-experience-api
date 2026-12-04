@@ -10,7 +10,12 @@ namespace VirtoCommerce.ProfileExperienceApiModule.Data
                 public const string MyOrganizationUserInvite = "xapi:my_organization:user:invite";
                 public const string MyOrganizationOrderView = "xapi:my_organization:order:view";
 
-                public static string[] AllPermissions { get; } = { MyOrganizationEdit, MyOrganizationUserInvite, MyOrganizationOrderView };
+                /// <summary>
+                /// Change and delete addresses of the current organization's address book. Any member may add new addresses.
+                /// </summary>
+                public const string MyOrganizationAddressEdit = "xapi:my_organization:address:edit";
+
+                public static string[] AllPermissions { get; } = { MyOrganizationEdit, MyOrganizationUserInvite, MyOrganizationOrderView, MyOrganizationAddressEdit };
             }
         }
 

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Security.Claims;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
@@ -119,7 +120,7 @@ namespace VirtoCommerce.ProfileExperienceApiModule.Data.Authorization
                     result = await IsSelfOrInCurrentOrganizationAsync(duplicateAddressQuery.MemberId, currentOrganizationId, userManager, currentMember, currentContact, currentUserId);
                     break;
                 case MemberCommand memberCommand:
-                    result = await CanChangeMemberAddressesAsync(memberCommand, currentOrganizationId, userManager, currentMember, currentContact, currentUserId, canManageOrganization);
+                    result = await CanChangeMemberAddressesAsync(memberCommand, currentOrganizationId, userManager, currentMember, currentContact, currentUserId, context.User);
                     break;
                 case UpdateContactCommand updateContactCommand when currentContact != null:
                     result = updateContactCommand.Id == currentContact.Id;
@@ -239,13 +240,16 @@ namespace VirtoCommerce.ProfileExperienceApiModule.Data.Authorization
         }
 
         /// <summary>
-        /// Own addresses are always editable. The organization address book is managed with the organization edit permission;
-        /// without it an active member may only add new addresses (the storefront saves checkout addresses there).
-        /// A colleague's addresses need the organization edit permission.
+        /// Own addresses are always editable. The address book of the current organization is managed with
+        /// xapi:my_organization:address:edit (or xapi:my_organization:edit); without it an active member may only add
+        /// new addresses (the storefront saves checkout addresses there). A colleague's addresses need xapi:my_organization:edit.
         /// </summary>
         private async Task<bool> CanChangeMemberAddressesAsync(MemberCommand command, string currentOrganizationId, UserManager<ApplicationUser> userManager,
-            Member currentMember, Contact currentContact, string currentUserId, bool canManageOrganization)
+            Member currentMember, Contact currentContact, string currentUserId, ClaimsPrincipal user)
         {
+            var canManageOrganization = user.HasGlobalPermission(ProfilePermissions.MyOrganizationEdit);
+            var canManageOrganizationAddresses = canManageOrganization || user.HasGlobalPermission(ProfilePermissions.MyOrganizationAddressEdit);
+
             if (command.MemberId == currentMember?.Id)
             {
                 return true;
@@ -264,7 +268,7 @@ namespace VirtoCommerce.ProfileExperienceApiModule.Data.Authorization
 
             if (member is Organization organization)
             {
-                return await CanChangeOrganizationAddressesAsync(command, organization, currentOrganizationId, currentContact, currentUserId, canManageOrganization);
+                return await CanChangeOrganizationAddressesAsync(command, organization, currentOrganizationId, currentContact, currentUserId, canManageOrganizationAddresses);
             }
 
             return canManageOrganization
@@ -272,7 +276,7 @@ namespace VirtoCommerce.ProfileExperienceApiModule.Data.Authorization
         }
 
         private async Task<bool> CanChangeOrganizationAddressesAsync(MemberCommand command, Organization organization, string currentOrganizationId,
-            Contact currentContact, string currentUserId, bool canManageOrganization)
+            Contact currentContact, string currentUserId, bool canManageOrganizationAddresses)
         {
             if (string.IsNullOrEmpty(currentOrganizationId)
                 || !organization.Id.EqualsIgnoreCase(currentOrganizationId)
@@ -281,7 +285,7 @@ namespace VirtoCommerce.ProfileExperienceApiModule.Data.Authorization
                 return false;
             }
 
-            return canManageOrganization || AddsNewAddressesOnly(command, organization);
+            return canManageOrganizationAddresses || AddsNewAddressesOnly(command, organization);
         }
 
         private static bool AddsNewAddressesOnly(MemberCommand command, Member member)

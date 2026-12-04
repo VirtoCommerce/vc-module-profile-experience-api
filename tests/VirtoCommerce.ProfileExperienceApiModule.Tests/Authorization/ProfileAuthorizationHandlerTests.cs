@@ -278,6 +278,72 @@ namespace VirtoCommerce.ProfileExperienceApiModule.Tests.Authorization
         }
 
         [Fact]
+        public async Task UpdateOrganizationAddresses_AddressEditPermission_ChangesExistingAddress()
+        {
+            // Arrange — xapi:my_organization:address:edit manages the current organization's address book
+            SetupCurrentContact(new Contact { Id = ContactId, Organizations = [OrgId] });
+            SetupOrganizationWithAddress("existing-key");
+            var command = new UpdateMemberAddressesCommand(OrgId, [new Address { Key = "existing-key", Line1 = "Changed" }]);
+
+            // Act
+            var authContext = await HandleAsync(command, OrgClaim(OrgId), AddressEditClaim());
+
+            // Assert
+            Assert.True(authContext.HasSucceeded);
+        }
+
+        [Fact]
+        public async Task DeleteOrganizationAddresses_AddressEditPermission_Succeeds()
+        {
+            // Arrange
+            SetupCurrentContact(new Contact { Id = ContactId, Organizations = [OrgId] });
+            SetupOrganizationWithAddress("existing-key");
+            var command = new DeleteMemberAddressesCommand(OrgId, [new Address { Key = "existing-key" }]);
+
+            // Act
+            var authContext = await HandleAsync(command, OrgClaim(OrgId), AddressEditClaim());
+
+            // Assert
+            Assert.True(authContext.HasSucceeded);
+        }
+
+        [Fact]
+        public async Task DeleteOrganizationAddresses_AddressEditPermission_OtherOrganization_Fails()
+        {
+            // Arrange — the permission applies to the token's current organization only
+            const string otherOrg = "org-2";
+            SetupCurrentContact(new Contact { Id = ContactId, Organizations = [OrgId, otherOrg] });
+            _memberServiceMock
+                .Setup(x => x.GetByIdAsync(otherOrg, MemberResponseGroup.WithAddresses.ToString()))
+                .ReturnsAsync(new Organization { Id = otherOrg, Addresses = [new Address { Key = "existing-key" }] });
+            var command = new DeleteMemberAddressesCommand(otherOrg, [new Address { Key = "existing-key" }]);
+
+            // Act
+            var authContext = await HandleAsync(command, OrgClaim(OrgId), AddressEditClaim());
+
+            // Assert
+            Assert.False(authContext.HasSucceeded);
+        }
+
+        [Fact]
+        public async Task UpdateColleagueAddresses_AddressEditPermission_Fails()
+        {
+            // Arrange — the address permission covers the organization address book, not colleagues' personal addresses
+            SetupCurrentContact(new Contact { Id = ContactId, Organizations = [OrgId] });
+            _memberServiceMock
+                .Setup(x => x.GetByIdAsync(OtherContactId, MemberResponseGroup.WithAddresses.ToString()))
+                .ReturnsAsync(new Contact { Id = OtherContactId, Organizations = [OrgId] });
+            SetupContact(OtherContactId, new Contact { Id = OtherContactId, Organizations = [OrgId] });
+            var command = new UpdateMemberAddressesCommand(OtherContactId, [new Address { Line1 = "New" }]);
+
+            // Act
+            var authContext = await HandleAsync(command, OrgClaim(OrgId), AddressEditClaim());
+
+            // Assert
+            Assert.False(authContext.HasSucceeded);
+        }
+
+        [Fact]
         public async Task DeleteOrganizationAddresses_MemberWithoutPermission_Fails()
         {
             // Arrange
@@ -700,6 +766,9 @@ namespace VirtoCommerce.ProfileExperienceApiModule.Tests.Authorization
 
         private static Claim OrgEditClaim() =>
             new(PlatformConstants.Security.Claims.PermissionClaimType, ProfileExperienceApiModule.Data.ModuleConstants.Security.Permissions.MyOrganizationEdit);
+
+        private static Claim AddressEditClaim() =>
+            new(PlatformConstants.Security.Claims.PermissionClaimType, ProfileExperienceApiModule.Data.ModuleConstants.Security.Permissions.MyOrganizationAddressEdit);
 
         private static Claim InviteClaim() =>
             new(PlatformConstants.Security.Claims.PermissionClaimType, ProfileExperienceApiModule.Data.ModuleConstants.Security.Permissions.MyOrganizationUserInvite);
