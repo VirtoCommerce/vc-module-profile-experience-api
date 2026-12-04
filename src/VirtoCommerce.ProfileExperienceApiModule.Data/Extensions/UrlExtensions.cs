@@ -19,10 +19,12 @@ namespace VirtoCommerce.ProfileExperienceApiModule.Data.Extensions
                 return true;
             }
 
-            return urlSuffix.Length <= MaxUrlSuffixLength
-                && !urlSuffix.Contains("//")
-                && !urlSuffix.Contains("..")
-                && urlSuffix.All(IsUrlSuffixCharacter);
+            if (urlSuffix.Length > MaxUrlSuffixLength || urlSuffix.Contains("//") || urlSuffix.Contains(".."))
+            {
+                return false;
+            }
+
+            return urlSuffix.All(IsUrlSuffixCharacter);
         }
 
         private static bool IsUrlSuffixCharacter(char c)
