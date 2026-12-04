@@ -23,7 +23,9 @@ namespace VirtoCommerce.ProfileExperienceApiModule.Data.Commands
         /// <summary>
         /// Each address is compared with the member's whole address book, so the size of one command is bounded.
         /// </summary>
-        protected virtual int MaxAddressesPerCommand => 100;
+        protected virtual int MaxAddressesPerCommand => DefaultMaxAddressesPerCommand;
+
+        private const int DefaultMaxAddressesPerCommand = 100;
 
         public virtual async Task<MemberAggregateRootBase> Handle(UpdateMemberAddressesCommand request, CancellationToken cancellationToken)
         {

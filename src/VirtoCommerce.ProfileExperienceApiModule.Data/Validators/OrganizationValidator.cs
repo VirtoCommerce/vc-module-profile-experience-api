@@ -19,9 +19,9 @@ namespace VirtoCommerce.ProfileExperienceApiModule.Data.Validators
             RuleFor(x => x.Name).NotNull().NotEmpty().MaximumLength(256);
             RuleFor(x => x.Description).MaximumLength(1024);
 
-            RuleForEach(x => x.Phones).MaximumLength(64);
+            RuleForEach(x => x.Phones).MaximumLength(FieldLengths.Phone);
             RuleForEach(x => x.Emails)
-                .MaximumLength(254)
+                .MaximumLength(FieldLengths.Email)
                 .Must(x => string.IsNullOrEmpty(x) || x.IsValidEmail())
                 .WithMessage("Invalid email format")
                 .WithErrorCode(ModuleConstants.ValidationErrorCodes.InvalidEmail);

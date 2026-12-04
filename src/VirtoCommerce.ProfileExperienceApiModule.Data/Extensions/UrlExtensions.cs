@@ -1,3 +1,4 @@
+using System.Linq;
 using System.Text;
 
 namespace VirtoCommerce.ProfileExperienceApiModule.Data.Extensions
@@ -18,20 +19,15 @@ namespace VirtoCommerce.ProfileExperienceApiModule.Data.Extensions
                 return true;
             }
 
-            if (urlSuffix.Length > MaxUrlSuffixLength || urlSuffix.Contains("//") || urlSuffix.Contains(".."))
-            {
-                return false;
-            }
+            return urlSuffix.Length <= MaxUrlSuffixLength
+                && !urlSuffix.Contains("//")
+                && !urlSuffix.Contains("..")
+                && urlSuffix.All(IsUrlSuffixCharacter);
+        }
 
-            foreach (var c in urlSuffix)
-            {
-                if (!char.IsAsciiLetterOrDigit(c) && c is not ('/' or '-' or '_' or '.' or '~'))
-                {
-                    return false;
-                }
-            }
-
-            return true;
+        private static bool IsUrlSuffixCharacter(char c)
+        {
+            return char.IsAsciiLetterOrDigit(c) || c is '/' or '-' or '_' or '.' or '~';
         }
 
         public static string TrimLastSlash(this string url)

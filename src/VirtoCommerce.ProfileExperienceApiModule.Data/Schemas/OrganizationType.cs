@@ -103,7 +103,7 @@ public class OrganizationType : MemberBaseType<OrganizationAggregate>
         connectionBuilder.ResolveAsync(async context =>
             await CanReadOrganizationDetailsAsync(context)
                 ? await ResolveContactsConnectionAsync(context, factory)
-                : new PagedConnection<ContactAggregate>([], 0, context.First ?? 20, 0));
+                : new PagedConnection<ContactAggregate>([], 0, context.First ?? MemberExtensions.DefaultPageSize, 0));
         AddField(connectionBuilder.FieldType);
     }
 
@@ -126,7 +126,7 @@ public class OrganizationType : MemberBaseType<OrganizationAggregate>
     {
         if (!await CanReadOrganizationDetailsAsync(context))
         {
-            return new MemberAddressConnection<MemberAddress>([], 0, context.First ?? 20, 0);
+            return new MemberAddressConnection<MemberAddress>([], 0, context.First ?? MemberExtensions.DefaultPageSize, 0);
         }
 
         return await base.ResolveAddressesConnectionAsync(context);

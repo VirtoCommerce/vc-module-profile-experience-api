@@ -37,17 +37,8 @@ public class SendPasswordResetEmailCommandHandler : IRequestHandler<SendPassword
 
     public virtual async Task<bool> Handle(SendPasswordResetEmailCommand request, CancellationToken cancellationToken)
     {
-        // The suffix goes into a mailed link that carries a live reset token, so only a plain relative path is accepted.
-        // Checked before the user lookup, so the answer does not depend on whether the user exists.
-        if (!request.UrlSuffix.IsSafeUrlSuffix())
-        {
-            throw new ValidationException([
-                new ValidationFailure(nameof(request.UrlSuffix), "'Url Suffix' must be a relative path of letters, digits, '-', '_', '.', '~' and '/'.")
-                {
-                    ErrorCode = ModuleConstants.ValidationErrorCodes.InvalidCharacters,
-                },
-            ]);
-        }
+        // Checked before the user lookup, so the answer does not depend on whether the user exists
+        EnsureSafeUrlSuffix(request);
 
         using var userManager = _userManagerFactory();
 
@@ -81,6 +72,22 @@ public class SendPasswordResetEmailCommandHandler : IRequestHandler<SendPassword
         await ScheduleSendNotificationAsync(request, user, storeId, store, token);
 
         return true;
+    }
+
+    /// <summary>
+    /// The suffix goes into a mailed link that carries a live reset token, so only a plain relative path is accepted.
+    /// </summary>
+    protected virtual void EnsureSafeUrlSuffix(SendPasswordResetEmailCommand request)
+    {
+        if (!request.UrlSuffix.IsSafeUrlSuffix())
+        {
+            throw new ValidationException([
+                new ValidationFailure(nameof(request.UrlSuffix), "'Url Suffix' must be a relative path of letters, digits, '-', '_', '.', '~' and '/'.")
+                {
+                    ErrorCode = ModuleConstants.ValidationErrorCodes.InvalidCharacters,
+                },
+            ]);
+        }
     }
 
     protected virtual async Task<ApplicationUser> FindUserAsync(SendPasswordResetEmailCommand request, UserManager<ApplicationUser> userManager)

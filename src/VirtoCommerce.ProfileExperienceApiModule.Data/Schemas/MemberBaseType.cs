@@ -115,7 +115,7 @@ public abstract class MemberBaseType<TAggregate> : ExtendableGraphType<TAggregat
 
     protected virtual async Task<object> ResolveAddressesConnectionAsync(IResolveConnectionContext<TAggregate> context)
     {
-        var take = Math.Clamp(context.First ?? 20, 0, MemberExtensions.MaxPageSize);
+        var take = Math.Clamp(context.First ?? MemberExtensions.DefaultPageSize, 0, MemberExtensions.MaxPageSize);
         var skip = Convert.ToInt32(context.After ?? 0.ToString());
         var sort = context.GetArgument<string>("sort");
         var addresses = context.Source.Member.Addresses;

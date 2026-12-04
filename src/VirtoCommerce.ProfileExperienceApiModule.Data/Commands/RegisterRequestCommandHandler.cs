@@ -40,11 +40,12 @@ namespace VirtoCommerce.ProfileExperienceApiModule.Data.Commands
         private readonly IAccountService _accountService;
         private readonly NewContactValidator _contactValidator;
         private readonly AccountValidator _accountValidator;
-        private readonly AddressValidator _addressValidator;
         private readonly OrganizationValidator _organizationValidator;
         private readonly IOptions<FrontendSecurityOptions> _securityOptions;
         private readonly IMediator _mediator;
         private readonly IOrganizationMembershipService _organizationMembershipService;
+
+        protected AddressValidator AddressValidator { get; }
 
         protected Store CurrentStore { get; private set; }
         protected string EmailVerificationFlow { get; private set; }
@@ -76,7 +77,7 @@ namespace VirtoCommerce.ProfileExperienceApiModule.Data.Commands
             _accountService = accountService;
             _contactValidator = contactValidator;
             _accountValidator = accountValidator;
-            _addressValidator = addressValidator;
+            AddressValidator = addressValidator;
             _organizationValidator = organizationValidator;
             _securityOptions = securityOptions;
             _mediator = mediator;

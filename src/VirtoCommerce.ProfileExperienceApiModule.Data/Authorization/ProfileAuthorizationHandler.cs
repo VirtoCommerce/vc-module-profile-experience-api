@@ -264,18 +264,24 @@ namespace VirtoCommerce.ProfileExperienceApiModule.Data.Authorization
 
             if (member is Organization organization)
             {
-                if (string.IsNullOrEmpty(currentOrganizationId)
-                    || !organization.Id.EqualsIgnoreCase(currentOrganizationId)
-                    || !await HasActiveAccessToOrganizationAsync(currentContact, currentUserId, currentOrganizationId))
-                {
-                    return false;
-                }
-
-                return canManageOrganization || AddsNewAddressesOnly(command, organization);
+                return await CanChangeOrganizationAddressesAsync(command, organization, currentOrganizationId, currentContact, currentUserId, canManageOrganization);
             }
 
             return canManageOrganization
                 && await IsInOrganizationAsync(currentContact, currentUserId, currentOrganizationId, command.MemberId, userManager);
+        }
+
+        private async Task<bool> CanChangeOrganizationAddressesAsync(MemberCommand command, Organization organization, string currentOrganizationId,
+            Contact currentContact, string currentUserId, bool canManageOrganization)
+        {
+            if (string.IsNullOrEmpty(currentOrganizationId)
+                || !organization.Id.EqualsIgnoreCase(currentOrganizationId)
+                || !await HasActiveAccessToOrganizationAsync(currentContact, currentUserId, currentOrganizationId))
+            {
+                return false;
+            }
+
+            return canManageOrganization || AddsNewAddressesOnly(command, organization);
         }
 
         private static bool AddsNewAddressesOnly(MemberCommand command, Member member)

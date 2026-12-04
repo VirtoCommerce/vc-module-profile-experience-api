@@ -1,5 +1,5 @@
 using System;
-using System.Text;
+using System.Linq;
 using System.Text.RegularExpressions;
 using FluentValidation;
 
@@ -99,25 +99,9 @@ namespace VirtoCommerce.ProfileExperienceApiModule.Data.Validators
         private static bool ContainsUnsafeScheme(string value)
         {
             // Browsers ignore whitespace and control characters inside a URL scheme ("java\tscript:")
-            var compact = new StringBuilder(value.Length);
-            foreach (var c in value)
-            {
-                if (!char.IsWhiteSpace(c) && !char.IsControl(c))
-                {
-                    compact.Append(c);
-                }
-            }
+            var text = new string(value.Where(c => !char.IsWhiteSpace(c) && !char.IsControl(c)).ToArray());
 
-            var text = compact.ToString();
-            foreach (var scheme in _unsafeSchemes)
-            {
-                if (text.Contains(scheme, StringComparison.OrdinalIgnoreCase))
-                {
-                    return true;
-                }
-            }
-
-            return false;
+            return _unsafeSchemes.Any(scheme => text.Contains(scheme, StringComparison.OrdinalIgnoreCase));
         }
 
         private static bool IsMatch(string value, string pattern)

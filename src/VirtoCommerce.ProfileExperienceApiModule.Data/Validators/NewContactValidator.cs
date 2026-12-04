@@ -17,25 +17,25 @@ namespace VirtoCommerce.ProfileExperienceApiModule.Data.Validators
             var options = validationOptions.Value;
             var hasNamePattern = !string.IsNullOrWhiteSpace(options.NameValidationPattern);
 
-            RuleFor(x => x.FirstName).NotNull().NotEmpty().MaximumLength(128);
-            RuleFor(x => x.LastName).NotNull().NotEmpty().MaximumLength(128);
-            RuleFor(x => x.MiddleName).MaximumLength(128);
-            RuleFor(x => x.FullName).MaximumLength(512);
-            RuleFor(x => x.Name).MaximumLength(512);
-            RuleFor(x => x.Salutation).MaximumLength(256);
-            RuleFor(x => x.About).MaximumLength(1024);
+            RuleFor(x => x.FirstName).NotNull().NotEmpty().MaximumLength(FieldLengths.PersonName);
+            RuleFor(x => x.LastName).NotNull().NotEmpty().MaximumLength(FieldLengths.PersonName);
+            RuleFor(x => x.MiddleName).MaximumLength(FieldLengths.PersonName);
+            RuleFor(x => x.FullName).MaximumLength(FieldLengths.FullName);
+            RuleFor(x => x.Name).MaximumLength(FieldLengths.FullName);
+            RuleFor(x => x.Salutation).MaximumLength(FieldLengths.Salutation);
+            RuleFor(x => x.About).MaximumLength(FieldLengths.Description);
             RuleFor(x => x.PhotoUrl)
-                .MaximumLength(2083)
+                .MaximumLength(FieldLengths.Url)
                 .Must(x => string.IsNullOrEmpty(x) || x.IsHttpOrRelativeUrl())
                 .WithMessage("'{PropertyName}' must be an http(s) or relative URL.")
                 .WithErrorCode(ModuleConstants.ValidationErrorCodes.UnsafeContent);
-            RuleFor(x => x.TimeZone).MaximumLength(32);
-            RuleFor(x => x.DefaultLanguage).MaximumLength(32);
-            RuleFor(x => x.CurrencyCode).MaximumLength(32);
+            RuleFor(x => x.TimeZone).MaximumLength(FieldLengths.Code);
+            RuleFor(x => x.DefaultLanguage).MaximumLength(FieldLengths.Code);
+            RuleFor(x => x.CurrencyCode).MaximumLength(FieldLengths.Code);
 
-            RuleForEach(x => x.Phones).MaximumLength(64);
+            RuleForEach(x => x.Phones).MaximumLength(FieldLengths.Phone);
             RuleForEach(x => x.Emails)
-                .MaximumLength(254)
+                .MaximumLength(FieldLengths.Email)
                 .Must(x => string.IsNullOrEmpty(x) || x.IsValidEmail())
                 .WithMessage("Invalid email format")
                 .WithErrorCode(ModuleConstants.ValidationErrorCodes.InvalidEmail);
