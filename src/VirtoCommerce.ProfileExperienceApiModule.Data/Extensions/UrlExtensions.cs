@@ -1,4 +1,5 @@
-using System.Linq;
+using System;
+using System.Buffers;
 using System.Text;
 
 namespace VirtoCommerce.ProfileExperienceApiModule.Data.Extensions
@@ -6,6 +7,9 @@ namespace VirtoCommerce.ProfileExperienceApiModule.Data.Extensions
     public static class UrlExtensions
     {
         public const int MaxUrlSuffixLength = 256;
+
+        private static readonly SearchValues<char> _urlSuffixCharacters =
+            SearchValues.Create("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789/-_.~");
 
         /// <summary>
         /// Whether the URL suffix is a plain relative path ("/account/reset-password"):
@@ -24,12 +28,7 @@ namespace VirtoCommerce.ProfileExperienceApiModule.Data.Extensions
                 return false;
             }
 
-            return urlSuffix.All(IsUrlSuffixCharacter);
-        }
-
-        private static bool IsUrlSuffixCharacter(char c)
-        {
-            return char.IsAsciiLetterOrDigit(c) || c is '/' or '-' or '_' or '.' or '~';
+            return !urlSuffix.AsSpan().ContainsAnyExcept(_urlSuffixCharacters);
         }
 
         public static string TrimLastSlash(this string url)
