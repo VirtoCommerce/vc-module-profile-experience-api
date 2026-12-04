@@ -5,7 +5,9 @@ using MediatR;
 using Microsoft.AspNetCore.Identity;
 using VirtoCommerce.Platform.Core.Common;
 using VirtoCommerce.Platform.Core.Security;
+using VirtoCommerce.ProfileExperienceApiModule.Data.Extensions;
 using VirtoCommerce.ProfileExperienceApiModule.Data.Services;
+using VirtoCommerce.StoreModule.Core.Services;
 
 namespace VirtoCommerce.ProfileExperienceApiModule.Data.Commands
 {
@@ -13,20 +15,36 @@ namespace VirtoCommerce.ProfileExperienceApiModule.Data.Commands
     {
         private readonly IAccountService _accountService;
         private readonly IMediator _mediator;
+        private readonly IStoreService _storeService;
 
-        public CreateUserCommandHandler(IAccountService accountService, IMediator mediator)
+        public CreateUserCommandHandler(IAccountService accountService, IMediator mediator, IStoreService storeService)
         {
             _accountService = accountService;
             _mediator = mediator;
+            _storeService = storeService;
         }
 
         public virtual async Task<IdentityResult> Handle(CreateUserCommand request, CancellationToken cancellationToken)
         {
             request.ApplicationUser = GetUserWithProfileFieldsOnly(request.ApplicationUser);
 
+            // The account is bound to the store, so it follows that store's registration flow
+            var store = await _storeService.GetByIdAsync(request.ApplicationUser.StoreId);
+            if (store == null)
+            {
+                return IdentityResult.Failed(new IdentityError { Code = "StoreNotFound", Description = $"Store {request.ApplicationUser.StoreId} has not been found" });
+            }
+
+            var emailVerificationFlow = store.GetEmailVerificationFlow();
+            if (emailVerificationFlow == ModuleConstants.RegistrationFlows.EmailVerificationRequired)
+            {
+                // Same as requestRegistration: the account stays locked until the email is confirmed
+                request.ApplicationUser.LockoutEnd = DateTimeOffset.MaxValue;
+            }
+
             var result = await _accountService.CreateAccountAsync(request.ApplicationUser);
 
-            if (result.Succeeded)
+            if (result.Succeeded && emailVerificationFlow != ModuleConstants.RegistrationFlows.NoEmailVerification)
             {
                 // Send Email Verification
                 await _mediator.Send(new SendVerifyEmailCommand(request.ApplicationUser.StoreId, string.Empty, request.ApplicationUser.Email, request.ApplicationUser.Id), cancellationToken);

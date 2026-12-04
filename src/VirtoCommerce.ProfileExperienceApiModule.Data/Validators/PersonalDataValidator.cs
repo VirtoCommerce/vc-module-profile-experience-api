@@ -16,6 +16,7 @@ namespace VirtoCommerce.ProfileExperienceApiModule.Data.Validators
             RuleFor(x => x.FirstName).MaximumLength(128);
             RuleFor(x => x.LastName).MaximumLength(128);
             RuleFor(x => x.MiddleName).MaximumLength(128);
+            RuleFor(x => x.FullName).MaximumLength(512);
             RuleFor(x => x.Email)
                 .MaximumLength(256)
                 .Must(x => string.IsNullOrEmpty(x) || x.IsValidEmail())

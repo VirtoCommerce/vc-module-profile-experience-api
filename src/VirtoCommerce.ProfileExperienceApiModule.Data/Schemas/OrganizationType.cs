@@ -7,7 +7,10 @@ using GraphQL.Builders;
 using GraphQL.DataLoader;
 using GraphQL.Types;
 using MediatR;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.Extensions.DependencyInjection;
+using VirtoCommerce.CoreModule.Core.Common;
 using VirtoCommerce.CustomerModule.Core.Model;
 using VirtoCommerce.CustomerModule.Core.Services;
 using VirtoCommerce.Platform.Core.Common;
@@ -15,8 +18,10 @@ using VirtoCommerce.Platform.Core.Security;
 using VirtoCommerce.ProfileExperienceApiModule.Data.Aggregates;
 using VirtoCommerce.ProfileExperienceApiModule.Data.Aggregates.Contact;
 using VirtoCommerce.ProfileExperienceApiModule.Data.Aggregates.Organization;
+using VirtoCommerce.ProfileExperienceApiModule.Data.Authorization;
 using VirtoCommerce.ProfileExperienceApiModule.Data.Commands;
 using VirtoCommerce.ProfileExperienceApiModule.Data.Extensions;
+using VirtoCommerce.ProfileExperienceApiModule.Data.Models;
 using VirtoCommerce.ProfileExperienceApiModule.Data.Queries;
 using VirtoCommerce.ProfileExperienceApiModule.Data.Services;
 using VirtoCommerce.StoreModule.Core.Services;
@@ -95,7 +100,10 @@ public class OrganizationType : MemberBaseType<OrganizationAggregate>
             .Argument<StringGraphType>("cultureName", "Culture name for localized responses")
             .PageSize(20);
 
-        connectionBuilder.ResolveAsync(context => ResolveContactsConnectionAsync(context, factory));
+        connectionBuilder.ResolveAsync(async context =>
+            await CanReadOrganizationDetailsAsync(context)
+                ? await ResolveContactsConnectionAsync(context, factory)
+                : new PagedConnection<ContactAggregate>([], 0, context.First ?? 20, 0));
         AddField(connectionBuilder.FieldType);
     }
 
@@ -112,6 +120,44 @@ public class OrganizationType : MemberBaseType<OrganizationAggregate>
         IDataLoaderContextAccessor dataLoader)
         : this(storeService, dynamicPropertyResolverService, memberAddressService, factory, memberService, organizationMembershipService, userManagerFactory, dataLoader)
     {
+    }
+
+    protected override async Task<object> ResolveAddressesConnectionAsync(IResolveConnectionContext<OrganizationAggregate> context)
+    {
+        if (!await CanReadOrganizationDetailsAsync(context))
+        {
+            return new MemberAddressConnection<MemberAddress>([], 0, context.First ?? 20, 0);
+        }
+
+        return await base.ResolveAddressesConnectionAsync(context);
+    }
+
+    protected override async Task<object> ResolveDefaultAddressAsync(IResolveFieldContext<OrganizationAggregate> context, AddressType addressType)
+    {
+        if (!await CanReadOrganizationDetailsAsync(context))
+        {
+            return null;
+        }
+
+        return await base.ResolveDefaultAddressAsync(context, addressType);
+    }
+
+    /// <summary>
+    /// An organization can be reached through nested fields (contact.organizations), not only through the authorized organization(id) query.
+    /// Its member list and address book are shown only to an active member of that organization (or to an administrator).
+    /// </summary>
+    protected virtual async Task<bool> CanReadOrganizationDetailsAsync(IResolveFieldContext<OrganizationAggregate> context)
+    {
+        var principal = context.GetCurrentPrincipal();
+        if (principal is null || context.Source?.Organization is null)
+        {
+            return false;
+        }
+
+        var authorizationService = context.RequestServices.GetRequiredService<IAuthorizationService>();
+        var result = await authorizationService.AuthorizeAsync(principal, context.Source, new ProfileAuthorizationRequirement());
+
+        return result.Succeeded;
     }
 
     private static async Task<object> ResolveContactsConnectionAsync(

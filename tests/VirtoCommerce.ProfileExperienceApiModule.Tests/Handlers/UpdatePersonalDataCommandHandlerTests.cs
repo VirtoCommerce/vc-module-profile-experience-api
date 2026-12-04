@@ -43,9 +43,9 @@ namespace VirtoCommerce.ProfileExperienceApiModule.Tests.Handlers
         }
 
         [Fact]
-        public async Task Handle_NewEmail_SetsEmailWithUserManager()
+        public async Task Handle_NewEmail_IsRejected()
         {
-            // Arrange
+            // Arrange (VCST-7207): a session alone must not move the account to another email address
             var user = new ApplicationUser { Id = UserId, UserName = "anna", Email = "anna@acme.com", EmailConfirmed = true };
             var userManager = CreateUserManager(user);
             var handler = CreateHandler(userManager);
@@ -54,8 +54,9 @@ namespace VirtoCommerce.ProfileExperienceApiModule.Tests.Handlers
             var result = await handler.Handle(CreateCommand("anna.smith@acme.com"), CancellationToken.None);
 
             // Assert
-            result.Succeeded.Should().BeTrue();
-            userManager.Verify(x => x.SetEmailAsync(user, "anna.smith@acme.com"), Times.Once);
+            result.Succeeded.Should().BeFalse();
+            result.Errors.Should().ContainSingle(x => x.Code == "EmailChangeNotAllowed");
+            userManager.Verify(x => x.SetEmailAsync(It.IsAny<ApplicationUser>(), It.IsAny<string>()), Times.Never);
             userManager.Verify(x => x.UpdateAsync(It.IsAny<ApplicationUser>()), Times.Never);
         }
 
@@ -91,25 +92,6 @@ namespace VirtoCommerce.ProfileExperienceApiModule.Tests.Handlers
             result.Succeeded.Should().BeTrue();
             userManager.Verify(x => x.UpdateAsync(It.Is<ApplicationUser>(u => u == user && u.Email == "anna@acme.com" && u.EmailConfirmed)), Times.Once);
             userManager.Verify(x => x.SetEmailAsync(It.IsAny<ApplicationUser>(), It.IsAny<string>()), Times.Never);
-        }
-
-        [Fact]
-        public async Task Handle_RefusedEmail_ReturnsError()
-        {
-            // Arrange
-            var user = new ApplicationUser { Id = UserId, UserName = "anna", Email = "anna@acme.com", EmailConfirmed = true };
-            var userManager = CreateUserManager(user);
-            userManager
-                .Setup(x => x.SetEmailAsync(It.IsAny<ApplicationUser>(), It.IsAny<string>()))
-                .ReturnsAsync(IdentityResult.Failed(new IdentityError { Code = "DuplicateEmail" }));
-            var handler = CreateHandler(userManager);
-
-            // Act
-            var result = await handler.Handle(CreateCommand("taken@acme.com"), CancellationToken.None);
-
-            // Assert
-            result.Succeeded.Should().BeFalse();
-            result.Errors.Should().ContainSingle(x => x.Code == "DuplicateEmail");
         }
 
         private static Mock<UserManager<ApplicationUser>> CreateUserManager(ApplicationUser user)

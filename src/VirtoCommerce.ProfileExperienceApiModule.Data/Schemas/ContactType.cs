@@ -108,9 +108,12 @@ public class ContactType : MemberBaseType<ContactAggregate>
 
         #region Organizations
 
+        // A contact's organization list is personal: only the contact itself sees it
         Field<ListGraphType<StringGraphType>>("organizationsIds")
             .ResolveAsync(async context =>
-                await GetContactOrganizationIdsAsync(context, organizationMembershipSearchService, statuses: null));
+                await IsCurrentUser(context)
+                    ? await GetContactOrganizationIdsAsync(context, organizationMembershipSearchService, statuses: null)
+                    : []);
 
         var organizationsConnectionBuilder = GraphTypeExtensionHelper
             .CreateConnection<OrganizationType, ContactAggregate>("organizations")
@@ -124,7 +127,9 @@ public class ContactType : MemberBaseType<ContactAggregate>
             var response = AbstractTypeFactory<MemberSearchResult>.TryCreateInstance();
             var query = context.GetSearchMembersQuery<SearchOrganizationsQuery>();
             var statuses = context.GetArgument<IList<string>>("statuses");
-            var organizationIds = await GetContactOrganizationIdsAsync(context, organizationMembershipSearchService, statuses);
+            var organizationIds = await IsCurrentUser(context)
+                ? await GetContactOrganizationIdsAsync(context, organizationMembershipSearchService, statuses)
+                : [];
 
             // If user have no organizations, member search service would return all organizations
             // it means we don't need the search request when user's organization list is empty

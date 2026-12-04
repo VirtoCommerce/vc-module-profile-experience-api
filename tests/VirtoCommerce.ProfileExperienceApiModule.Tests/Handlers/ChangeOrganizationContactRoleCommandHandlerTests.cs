@@ -207,6 +207,39 @@ namespace VirtoCommerce.ProfileExperienceApiModule.Tests.Handlers
             _membershipServiceMock.Verify(x => x.SaveChangesAsync(It.IsAny<IList<OrganizationMembership>>()), Times.Never);
         }
 
+        [Fact]
+        public async Task Handle_CallerChosenStore_IsIgnored()
+        {
+            // Arrange (VCST-7207): the whitelist of another store must not apply
+            const string securityUserId = "user-1";
+            SetupContactAggregate(securityUserId);
+
+            _userManagerMock
+                .Setup(x => x.FindByIdAsync(securityUserId))
+                .ReturnsAsync(new ApplicationUser { Id = securityUserId, UserName = "test@test.com", StoreId = "store-1" });
+            _roleManagerMock
+                .Setup(x => x.FindByIdAsync("role-other-store"))
+                .ReturnsAsync(new Role { Id = "role-other-store", Name = "role-other-store", NormalizedName = "ROLE-OTHER-STORE" });
+            _companyMemberRoleServiceMock.Setup(x => x.GetAllowedRoleIdsAsync("store-1")).ReturnsAsync(["role-1"]);
+            _companyMemberRoleServiceMock.Setup(x => x.GetAllowedRoleIdsAsync("store-2")).ReturnsAsync(["role-other-store"]);
+
+            var command = new ChangeOrganizationContactRoleCommand
+            {
+                MemberId = "contact-1",
+                OrganizationId = "org-1",
+                StoreId = "store-2",
+                RoleIds = ["role-other-store"],
+            };
+
+            // Act
+            var result = await BuildHandler().Handle(command, CancellationToken.None);
+
+            // Assert
+            Assert.False(result.Succeeded);
+            Assert.Contains(result.Errors, e => e.Code == "RoleNotAllowed");
+            _companyMemberRoleServiceMock.Verify(x => x.GetAllowedRoleIdsAsync("store-2"), Times.Never);
+        }
+
         private void SetupContactAggregate(string securityUserId)
         {
             var contact = new Contact

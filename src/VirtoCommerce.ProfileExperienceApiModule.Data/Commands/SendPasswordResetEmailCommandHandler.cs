@@ -1,6 +1,8 @@
 using System;
 using System.Threading;
 using System.Threading.Tasks;
+using FluentValidation;
+using FluentValidation.Results;
 using MediatR;
 using Microsoft.AspNetCore.Identity;
 using VirtoCommerce.NotificationsModule.Core.Extensions;
@@ -35,6 +37,18 @@ public class SendPasswordResetEmailCommandHandler : IRequestHandler<SendPassword
 
     public virtual async Task<bool> Handle(SendPasswordResetEmailCommand request, CancellationToken cancellationToken)
     {
+        // The suffix goes into a mailed link that carries a live reset token, so only a plain relative path is accepted.
+        // Checked before the user lookup, so the answer does not depend on whether the user exists.
+        if (!request.UrlSuffix.IsSafeUrlSuffix())
+        {
+            throw new ValidationException([
+                new ValidationFailure(nameof(request.UrlSuffix), "'Url Suffix' must be a relative path of letters, digits, '-', '_', '.', '~' and '/'.")
+                {
+                    ErrorCode = ModuleConstants.ValidationErrorCodes.InvalidCharacters,
+                },
+            ]);
+        }
+
         using var userManager = _userManagerFactory();
 
         var user = await FindUserAsync(request, userManager);

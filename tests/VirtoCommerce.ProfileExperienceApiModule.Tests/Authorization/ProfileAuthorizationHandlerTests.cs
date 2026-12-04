@@ -8,7 +8,9 @@ using VirtoCommerce.CustomerModule.Core.Model;
 using VirtoCommerce.CustomerModule.Core.Services;
 using VirtoCommerce.Platform.Core;
 using VirtoCommerce.Platform.Core.Security;
+using VirtoCommerce.ProfileExperienceApiModule.Data.Aggregates.Contact;
 using VirtoCommerce.ProfileExperienceApiModule.Data.Aggregates.Organization;
+using VirtoCommerce.ProfileExperienceApiModule.Data.Aggregates.Vendor;
 using VirtoCommerce.ProfileExperienceApiModule.Data.Authorization;
 using VirtoCommerce.ProfileExperienceApiModule.Data.Commands;
 using Xunit;
@@ -41,6 +43,323 @@ namespace VirtoCommerce.ProfileExperienceApiModule.Tests.Authorization
             _userManagerMock
                 .Setup(x => x.FindByIdAsync(UserId))
                 .ReturnsAsync(new ApplicationUser { Id = UserId, MemberId = ContactId });
+
+            // No membership overrides unless a test sets one up
+            _membershipSearchServiceMock
+                .Setup(x => x.SearchAsync(It.IsAny<OrganizationMembershipSearchCriteria>(), It.IsAny<bool>()))
+                .ReturnsAsync(new OrganizationMembershipSearchResult { Results = [] });
+        }
+
+        [Theory]
+        [InlineData(ModuleConstants.MembershipStatuses.Invited)]
+        [InlineData(ModuleConstants.MembershipStatuses.Rejected)]
+        [InlineData(ModuleConstants.MembershipStatuses.Deleted)]
+        public async Task ContactAggregate_TargetNotActiveMember_Fails(string targetStatus)
+        {
+            // Arrange — inviting, rejecting or removing a contact leaves the org in Contact.Organizations
+            SetupCurrentContact(new Contact { Id = ContactId, Organizations = [OrgId] });
+            SetupTargetContactWithAccount();
+            SetupTargetMembership(targetStatus);
+
+            // Act
+            var authContext = await HandleAsync(BuildContactResource(OtherContactId), OrgClaim(OrgId));
+
+            // Assert
+            Assert.False(authContext.HasSucceeded);
+        }
+
+        [Fact]
+        public async Task ContactAggregate_TargetApprovedMember_Succeeds()
+        {
+            // Arrange
+            SetupCurrentContact(new Contact { Id = ContactId, Organizations = [OrgId] });
+            SetupTargetContactWithAccount();
+            SetupTargetMembership(ModuleConstants.MembershipStatuses.Approved);
+
+            // Act
+            var authContext = await HandleAsync(BuildContactResource(OtherContactId), OrgClaim(OrgId));
+
+            // Assert
+            Assert.True(authContext.HasSucceeded);
+        }
+
+        [Fact]
+        public async Task ContactAggregate_CallerRemovedFromOrganization_Fails()
+        {
+            // Arrange — the caller's own membership was deleted, the org stays in Contact.Organizations
+            SetupCurrentContact(new Contact { Id = ContactId, Organizations = [OrgId] });
+            SetupMembership(new OrganizationMembership { UserId = UserId, OrganizationId = OrgId, Status = ModuleConstants.MembershipStatuses.Deleted });
+            SetupTargetContactWithAccount();
+            SetupTargetMembership(ModuleConstants.MembershipStatuses.Approved);
+
+            // Act
+            var authContext = await HandleAsync(BuildContactResource(OtherContactId), OrgClaim(OrgId));
+
+            // Assert
+            Assert.False(authContext.HasSucceeded);
+        }
+
+        [Fact]
+        public async Task UpdateMemberAddresses_InvitedTarget_Fails()
+        {
+            // Arrange
+            SetupCurrentContact(new Contact { Id = ContactId, Organizations = [OrgId] });
+            SetupTargetContactWithAccount();
+            SetupTargetMembership(ModuleConstants.MembershipStatuses.Invited);
+
+            // Act
+            var authContext = await HandleAsync(new UpdateMemberAddressesCommand(OtherContactId, []), OrgClaim(OrgId));
+
+            // Assert
+            Assert.False(authContext.HasSucceeded);
+        }
+
+        [Fact]
+        public async Task UnlockContact_LockedApprovedTarget_Succeeds()
+        {
+            // Arrange — a locked member is still managed by the organization
+            SetupCurrentContact(new Contact { Id = ContactId, Organizations = [OrgId] });
+            SetupTargetContactWithAccount();
+            SetupTargetMembership(ModuleConstants.MembershipStatuses.Approved, isLocked: true);
+
+            // Act
+            var authContext = await HandleAsync(new UnlockOrganizationContactCommand { MemberId = OtherContactId }, OrgClaim(OrgId), OrgEditClaim());
+
+            // Assert
+            Assert.True(authContext.HasSucceeded);
+        }
+
+        [Fact]
+        public async Task RevokeInvite_PendingInvitee_Succeeds()
+        {
+            // Arrange
+            SetupCurrentContact(new Contact { Id = ContactId, Organizations = [OrgId] });
+            SetupTargetContactWithAccount();
+            SetupTargetMembership(ModuleConstants.MembershipStatuses.Invited);
+
+            // Act
+            var authContext = await HandleAsync(new RevokeOrganizationInviteCommand { MemberId = OtherContactId }, OrgClaim(OrgId), OrgEditClaim());
+
+            // Assert
+            Assert.True(authContext.HasSucceeded);
+        }
+
+        [Fact]
+        public async Task RevokeInvite_ApprovedMember_Fails()
+        {
+            // Arrange
+            SetupCurrentContact(new Contact { Id = ContactId, Organizations = [OrgId] });
+            SetupTargetContactWithAccount();
+            SetupTargetMembership(ModuleConstants.MembershipStatuses.Approved);
+
+            // Act
+            var authContext = await HandleAsync(new RevokeOrganizationInviteCommand { MemberId = OtherContactId }, OrgClaim(OrgId), OrgEditClaim());
+
+            // Assert
+            Assert.False(authContext.HasSucceeded);
+        }
+
+        [Fact]
+        public async Task InviteUser_CallerRemovedFromOrganization_Fails()
+        {
+            // Arrange
+            SetupCurrentContact(new Contact { Id = ContactId, Organizations = [OrgId] });
+            SetupMembership(new OrganizationMembership { UserId = UserId, OrganizationId = OrgId, Status = ModuleConstants.MembershipStatuses.Deleted });
+            _userManagerMock.Setup(x => x.FindByIdAsync(UserId)).ReturnsAsync(new ApplicationUser { Id = UserId, MemberId = ContactId, StoreId = "store-1" });
+
+            // Act
+            var authContext = await HandleAsync(new InviteUserCommand { StoreId = "store-1", OrganizationId = OrgId }, InviteClaim());
+
+            // Assert
+            Assert.False(authContext.HasSucceeded);
+        }
+
+        [Fact]
+        public async Task InviteUser_OrganizationOtherThanCurrent_Fails()
+        {
+            // Arrange — the caller is listed in both organizations, the token's permission belongs to the current one
+            const string otherOrg = "org-2";
+            SetupCurrentContact(new Contact { Id = ContactId, Organizations = [OrgId, otherOrg] });
+            _userManagerMock.Setup(x => x.FindByIdAsync(UserId)).ReturnsAsync(new ApplicationUser { Id = UserId, MemberId = ContactId, StoreId = "store-1" });
+
+            // Act
+            var authContext = await HandleAsync(new InviteUserCommand { StoreId = "store-1", OrganizationId = otherOrg }, OrgClaim(OrgId), InviteClaim());
+
+            // Assert
+            Assert.False(authContext.HasSucceeded);
+        }
+
+        [Fact]
+        public async Task RemoveMember_OrganizationOtherThanCurrent_Fails()
+        {
+            // Arrange
+            const string otherOrg = "org-2";
+            SetupCurrentContact(new Contact { Id = ContactId, Organizations = [OrgId, otherOrg] });
+            SetupContact(OtherContactId, new Contact { Id = OtherContactId, Organizations = [otherOrg] });
+
+            // Act
+            var authContext = await HandleAsync(new RemoveMemberFromOrganizationCommand { ContactId = OtherContactId, OrganizationId = otherOrg }, OrgClaim(OrgId), OrgEditClaim());
+
+            // Assert
+            Assert.False(authContext.HasSucceeded);
+        }
+
+        [Fact]
+        public async Task DeleteContact_ContactAlsoInAnotherOrganization_Fails()
+        {
+            // Arrange — deleting would remove the contact from the other organization too
+            SetupCurrentContact(new Contact { Id = ContactId, Organizations = [OrgId] });
+            SetupContact(OtherContactId, new Contact { Id = OtherContactId, Organizations = [OrgId, "org-2"] });
+
+            // Act
+            var authContext = await HandleAsync(new DeleteContactCommand(OtherContactId), OrgClaim(OrgId));
+
+            // Assert
+            Assert.False(authContext.HasSucceeded);
+        }
+
+        [Fact]
+        public async Task DeleteContact_ContactOnlyInCurrentOrganization_Succeeds()
+        {
+            // Arrange
+            SetupCurrentContact(new Contact { Id = ContactId, Organizations = [OrgId] });
+            SetupContact(OtherContactId, new Contact { Id = OtherContactId, Organizations = [OrgId] });
+
+            // Act
+            var authContext = await HandleAsync(new DeleteContactCommand(OtherContactId), OrgClaim(OrgId));
+
+            // Assert
+            Assert.True(authContext.HasSucceeded);
+        }
+
+        [Fact]
+        public async Task UpdateOrganizationAddresses_MemberAddsNewAddress_Succeeds()
+        {
+            // Arrange — the storefront saves checkout addresses of every buyer to the organization address book
+            SetupCurrentContact(new Contact { Id = ContactId, Organizations = [OrgId] });
+            SetupOrganizationWithAddress("existing-key");
+            var command = new UpdateMemberAddressesCommand(OrgId, [new Address { Line1 = "New" }]);
+
+            // Act
+            var authContext = await HandleAsync(command, OrgClaim(OrgId));
+
+            // Assert
+            Assert.True(authContext.HasSucceeded);
+        }
+
+        [Fact]
+        public async Task UpdateOrganizationAddresses_MemberChangesExistingAddress_Fails()
+        {
+            // Arrange
+            SetupCurrentContact(new Contact { Id = ContactId, Organizations = [OrgId] });
+            SetupOrganizationWithAddress("existing-key");
+            var command = new UpdateMemberAddressesCommand(OrgId, [new Address { Key = "existing-key", Line1 = "Changed" }]);
+
+            // Act
+            var authContext = await HandleAsync(command, OrgClaim(OrgId));
+
+            // Assert
+            Assert.False(authContext.HasSucceeded);
+        }
+
+        [Fact]
+        public async Task UpdateOrganizationAddresses_MaintainerChangesExistingAddress_Succeeds()
+        {
+            // Arrange
+            SetupCurrentContact(new Contact { Id = ContactId, Organizations = [OrgId] });
+            SetupOrganizationWithAddress("existing-key");
+            var command = new UpdateMemberAddressesCommand(OrgId, [new Address { Key = "existing-key", Line1 = "Changed" }]);
+
+            // Act
+            var authContext = await HandleAsync(command, OrgClaim(OrgId), OrgEditClaim());
+
+            // Assert
+            Assert.True(authContext.HasSucceeded);
+        }
+
+        [Fact]
+        public async Task DeleteOrganizationAddresses_MemberWithoutPermission_Fails()
+        {
+            // Arrange
+            SetupCurrentContact(new Contact { Id = ContactId, Organizations = [OrgId] });
+            SetupOrganizationWithAddress("existing-key");
+            var command = new DeleteMemberAddressesCommand(OrgId, [new Address { Key = "existing-key" }]);
+
+            // Act
+            var authContext = await HandleAsync(command, OrgClaim(OrgId));
+
+            // Assert
+            Assert.False(authContext.HasSucceeded);
+        }
+
+        [Fact]
+        public async Task UpdateColleagueAddresses_WithoutPermission_Fails()
+        {
+            // Arrange
+            SetupCurrentContact(new Contact { Id = ContactId, Organizations = [OrgId] });
+            _memberServiceMock
+                .Setup(x => x.GetByIdAsync(OtherContactId, MemberResponseGroup.WithAddresses.ToString()))
+                .ReturnsAsync(new Contact { Id = OtherContactId, Organizations = [OrgId] });
+            SetupContact(OtherContactId, new Contact { Id = OtherContactId, Organizations = [OrgId] });
+            var command = new UpdateMemberAddressesCommand(OtherContactId, [new Address { Line1 = "New" }]);
+
+            // Act
+            var authContext = await HandleAsync(command, OrgClaim(OrgId));
+
+            // Assert
+            Assert.False(authContext.HasSucceeded);
+        }
+
+        [Fact]
+        public async Task Vendor_RealVendor_Anonymous_Succeeds()
+        {
+            // Arrange
+            SetupCurrentContact(null);
+
+            // Act
+            var authContext = await HandleAsync(new VendorAggregate { Member = new Vendor { Id = "vendor-1" } });
+
+            // Assert
+            Assert.True(authContext.HasSucceeded);
+        }
+
+        [Fact]
+        public async Task Vendor_WrapsOtherContact_Anonymous_Fails()
+        {
+            // Arrange
+            SetupCurrentContact(null);
+
+            // Act
+            var authContext = await HandleAsync(new VendorAggregate { Member = new Contact { Id = OtherContactId, Organizations = [OrgId] } });
+
+            // Assert
+            Assert.False(authContext.HasSucceeded);
+        }
+
+        [Fact]
+        public async Task Vendor_WrapsOwnContact_Succeeds()
+        {
+            // Arrange
+            SetupCurrentContact(new Contact { Id = ContactId, Organizations = [OrgId] });
+
+            // Act
+            var authContext = await HandleAsync(new VendorAggregate { Member = new Contact { Id = ContactId } });
+
+            // Assert
+            Assert.True(authContext.HasSucceeded);
+        }
+
+        [Fact]
+        public async Task Vendor_WrapsForeignOrganization_Fails()
+        {
+            // Arrange
+            SetupCurrentContact(new Contact { Id = ContactId, Organizations = [OrgId] });
+
+            // Act
+            var authContext = await HandleAsync(new VendorAggregate { Member = new Organization { Id = "foreign-org" } });
+
+            // Assert
+            Assert.False(authContext.HasSucceeded);
         }
 
         [Fact]
@@ -354,13 +673,12 @@ namespace VirtoCommerce.ProfileExperienceApiModule.Tests.Authorization
         [Fact]
         public async Task InviteUser_ToOwnOrganization_Succeeds()
         {
-            // The organization is taken from the input; a current-organization claim is NOT required
-            // (a maintainer or store administrator may invite to any of their organizations). VCST-6974 CI regression.
+            // The invite permission in the token belongs to its current organization, so invites go to that organization (VCST-7207)
             SetupCurrentContact(new Contact { Id = ContactId, Organizations = [OrgId] });
             _userManagerMock.Setup(x => x.FindByIdAsync(UserId)).ReturnsAsync(new ApplicationUser { Id = UserId, MemberId = ContactId, StoreId = "store-1" });
             var command = new InviteUserCommand { StoreId = "store-1", OrganizationId = OrgId };
 
-            var authContext = await HandleAsync(command, InviteClaim());
+            var authContext = await HandleAsync(command, OrgClaim(OrgId), InviteClaim());
 
             Assert.True(authContext.HasSucceeded);
         }
@@ -424,6 +742,40 @@ namespace VirtoCommerce.ProfileExperienceApiModule.Tests.Authorization
                     Results = membership == null ? [] : [membership],
                 });
         }
+
+        private void SetupOrganizationWithAddress(string addressKey)
+        {
+            _memberServiceMock
+                .Setup(x => x.GetByIdAsync(OrgId, MemberResponseGroup.WithAddresses.ToString()))
+                .ReturnsAsync(new Organization { Id = OrgId, Addresses = [new Address { Key = addressKey, Line1 = "Existing" }] });
+        }
+
+        private void SetupTargetContactWithAccount()
+        {
+            var contact = new Contact
+            {
+                Id = OtherContactId,
+                Organizations = [OrgId],
+                SecurityAccounts = [new ApplicationUser { Id = OtherUserId, MemberId = OtherContactId }],
+            };
+
+            SetupContact(OtherContactId, contact);
+        }
+
+        private void SetupTargetMembership(string status, bool isLocked = false)
+        {
+            _membershipSearchServiceMock
+                .Setup(x => x.SearchAsync(
+                    It.Is<OrganizationMembershipSearchCriteria>(c => c.UserIds != null && c.UserIds.Contains(OtherUserId) && c.OrganizationId == OrgId),
+                    It.IsAny<bool>()))
+                .ReturnsAsync(new OrganizationMembershipSearchResult
+                {
+                    Results = [new OrganizationMembership { UserId = OtherUserId, OrganizationId = OrgId, Status = status, IsLocked = isLocked }],
+                });
+        }
+
+        private static ContactAggregate BuildContactResource(string contactId) =>
+            new() { Member = new Contact { Id = contactId } };
 
         private static OrganizationAggregate BuildOrganizationResource() =>
             new() { Member = new Organization { Id = OrgId } };

@@ -5,6 +5,7 @@ using FluentValidation;
 using MediatR;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.Options;
+using VirtoCommerce.Platform.Core.Common;
 using VirtoCommerce.Platform.Core.Security;
 using VirtoCommerce.ProfileExperienceApiModule.Data.Aggregates.Contact;
 using VirtoCommerce.ProfileExperienceApiModule.Data.Validators;
@@ -50,6 +51,17 @@ namespace VirtoCommerce.ProfileExperienceApiModule.Data.Commands
                 var email = request.PersonalData?.Email;
                 if (email != null && user.Email != email)
                 {
+                    // Personal data never moves the account to another address: a session alone must not be able to
+                    // redirect the account's mail (password reset). Only the letter case of the same address may change.
+                    if (!email.EqualsIgnoreCase(user.Email))
+                    {
+                        return IdentityResult.Failed(new IdentityError
+                        {
+                            Code = ModuleConstants.ValidationErrorCodes.EmailChangeNotAllowed,
+                            Description = "The email address cannot be changed here.",
+                        });
+                    }
+
                     var storedEmail = user.Email;
                     user.Email = email;
                     result = await SaveUserAsync(userManager, user, storedEmail);

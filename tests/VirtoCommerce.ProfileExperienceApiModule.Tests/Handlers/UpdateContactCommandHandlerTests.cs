@@ -14,6 +14,7 @@ using VirtoCommerce.ProfileExperienceApiModule.Data.Validators;
 using VirtoCommerce.Xapi.Core.Models;
 using VirtoCommerce.Xapi.Core.Services;
 using VirtoCommerce.Xapi.Tests.Helpers;
+using VirtoCommerce.ProfileExperienceApiModule.Tests.Helpers;
 using Xunit;
 
 namespace VirtoCommerce.ProfileExperienceApiModule.Tests.Handlers
@@ -29,7 +30,7 @@ namespace VirtoCommerce.ProfileExperienceApiModule.Tests.Handlers
             var aggregateRepositoryMock = new Mock<IContactAggregateRepository>();
             var dynamicPropertyUpdaterServiceMock = new Mock<IDynamicPropertyUpdaterService>();
 
-            var contact = _fixture.Create<Contact>();
+            var contact = _fixture.Create<Contact>().MakeValid();
             contact.Emails = new List<string> { "initial@example.com" };
             var contactAggregate = new ContactAggregate { Member = contact };
 
@@ -50,6 +51,14 @@ namespace VirtoCommerce.ProfileExperienceApiModule.Tests.Handlers
 
             var command = _fixture.Create<UpdateContactCommand>();
             command.Emails = null;
+            command.TimeZone = "UTC";
+            command.DefaultLanguage = "en-US";
+            command.CurrencyCode = "USD";
+            command.PhotoUrl = "https://example.com/photo.png";
+            foreach (var address in command.Addresses)
+            {
+                address.Email = "address@example.com";
+            }
 
             // Act
             var aggregate = await handler.Handle(command, CancellationToken.None);

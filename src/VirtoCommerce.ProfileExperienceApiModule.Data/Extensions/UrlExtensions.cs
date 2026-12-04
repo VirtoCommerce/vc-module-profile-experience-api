@@ -4,6 +4,36 @@ namespace VirtoCommerce.ProfileExperienceApiModule.Data.Extensions
 {
     public static class UrlExtensions
     {
+        public const int MaxUrlSuffixLength = 256;
+
+        /// <summary>
+        /// Whether the URL suffix is a plain relative path ("/account/reset-password"):
+        /// letters, digits, '-', '_', '.', '~' and single '/' separators; no query, fragment, scheme, "//" or "..".
+        /// Null or empty is valid (no suffix).
+        /// </summary>
+        public static bool IsSafeUrlSuffix(this string urlSuffix)
+        {
+            if (string.IsNullOrEmpty(urlSuffix))
+            {
+                return true;
+            }
+
+            if (urlSuffix.Length > MaxUrlSuffixLength || urlSuffix.Contains("//") || urlSuffix.Contains(".."))
+            {
+                return false;
+            }
+
+            foreach (var c in urlSuffix)
+            {
+                if (!char.IsAsciiLetterOrDigit(c) && c is not ('/' or '-' or '_' or '.' or '~'))
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
         public static string TrimLastSlash(this string url)
         {
             var result = url.EndsWith("/") ? url[..^1] : url;
