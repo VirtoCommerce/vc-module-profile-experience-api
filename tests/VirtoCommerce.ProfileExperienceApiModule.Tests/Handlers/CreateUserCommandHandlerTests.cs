@@ -7,9 +7,13 @@ using MediatR;
 using Microsoft.AspNetCore.Identity;
 using Moq;
 using VirtoCommerce.Platform.Core.Security;
+using VirtoCommerce.Platform.Core.Settings;
 using VirtoCommerce.ProfileExperienceApiModule.Data.Commands;
 using VirtoCommerce.ProfileExperienceApiModule.Data.Services;
+using VirtoCommerce.StoreModule.Core.Model;
+using VirtoCommerce.StoreModule.Core.Services;
 using Xunit;
+using StoreSettings = VirtoCommerce.StoreModule.Core.ModuleConstants.Settings.General;
 
 namespace VirtoCommerce.ProfileExperienceApiModule.Tests.Handlers;
 
@@ -17,6 +21,7 @@ public class CreateUserCommandHandlerTests
 {
     private readonly Mock<IAccountService> _accountServiceMock = new();
     private readonly Mock<IMediator> _mediatorMock = new();
+    private readonly Mock<IStoreService> _storeServiceMock = new();
     private ApplicationUser _createdUser;
 
     public CreateUserCommandHandlerTests()
@@ -25,6 +30,69 @@ public class CreateUserCommandHandlerTests
             .Setup(x => x.CreateAccountAsync(It.IsAny<ApplicationUser>()))
             .Callback<ApplicationUser>(user => _createdUser = user)
             .ReturnsAsync(IdentityResult.Success);
+
+        SetupStore(emailVerificationEnabled: false, emailVerificationRequired: false);
+    }
+
+    [Fact]
+    public async Task Handle_StoreRequiresEmailVerification_CreatesLockedAccount()
+    {
+        // Arrange: same rule as requestRegistration, the account is unusable until the email is confirmed
+        SetupStore(emailVerificationEnabled: true, emailVerificationRequired: true);
+        var command = new CreateUserCommand { ApplicationUser = new ApplicationUser { UserName = "customer", Email = "c@example.com", StoreId = "store-1", UserType = "Customer" } };
+
+        // Act
+        var result = await CreateHandler().Handle(command, CancellationToken.None);
+
+        // Assert
+        result.Succeeded.Should().BeTrue();
+        _createdUser.LockoutEnd.Should().Be(DateTimeOffset.MaxValue);
+        _createdUser.EmailConfirmed.Should().BeFalse();
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    public async Task Handle_StoreWithoutRequiredVerification_CreatesUnlockedAccount(bool emailVerificationEnabled, bool emailVerificationRequired)
+    {
+        // Arrange
+        SetupStore(emailVerificationEnabled, emailVerificationRequired);
+        var command = new CreateUserCommand { ApplicationUser = new ApplicationUser { UserName = "customer", Email = "c@example.com", StoreId = "store-1", UserType = "Customer" } };
+
+        // Act
+        await CreateHandler().Handle(command, CancellationToken.None);
+
+        // Assert
+        _createdUser.LockoutEnd.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task Handle_StoreWithoutVerification_SendsNoVerificationEmail()
+    {
+        // Arrange
+        SetupStore(emailVerificationEnabled: false, emailVerificationRequired: false);
+        var command = new CreateUserCommand { ApplicationUser = new ApplicationUser { UserName = "customer", Email = "c@example.com", StoreId = "store-1", UserType = "Customer" } };
+
+        // Act
+        await CreateHandler().Handle(command, CancellationToken.None);
+
+        // Assert
+        _mediatorMock.Verify(x => x.Send(It.IsAny<SendVerifyEmailCommand>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task Handle_UnknownStore_Fails()
+    {
+        // Arrange
+        _storeServiceMock.Setup(x => x.GetAsync(It.IsAny<IList<string>>(), It.IsAny<string>(), It.IsAny<bool>())).ReturnsAsync([]);
+        var command = new CreateUserCommand { ApplicationUser = new ApplicationUser { UserName = "customer", Email = "c@example.com", StoreId = "no-such-store", UserType = "Customer" } };
+
+        // Act
+        var result = await CreateHandler().Handle(command, CancellationToken.None);
+
+        // Assert
+        result.Succeeded.Should().BeFalse();
+        _accountServiceMock.Verify(x => x.CreateAccountAsync(It.IsAny<ApplicationUser>()), Times.Never);
     }
 
     [Fact]
@@ -86,10 +154,11 @@ public class CreateUserCommandHandlerTests
     [Fact]
     public async Task Handle_WithoutSecurityPermission_SendsVerificationEmailForCreatedUser()
     {
-        // Arrange
+        // Arrange: the store verifies emails, so the new account gets a verification mail
+        SetupStore(emailVerificationEnabled: true, emailVerificationRequired: false);
         var command = new CreateUserCommand
         {
-            ApplicationUser = new ApplicationUser { Id = "chosen-id", UserName = "customer", Email = "customer@example.com", UserType = "Customer" },
+            ApplicationUser = new ApplicationUser { Id = "chosen-id", UserName = "customer", Email = "customer@example.com", StoreId = "store-1", UserType = "Customer" },
         };
 
         // Act
@@ -120,6 +189,23 @@ public class CreateUserCommandHandlerTests
 
     private CreateUserCommandHandler CreateHandler()
     {
-        return new CreateUserCommandHandler(_accountServiceMock.Object, _mediatorMock.Object);
+        return new CreateUserCommandHandler(_accountServiceMock.Object, _mediatorMock.Object, _storeServiceMock.Object);
+    }
+
+    private void SetupStore(bool emailVerificationEnabled, bool emailVerificationRequired)
+    {
+        var store = new Store
+        {
+            Id = "store-1",
+            Settings =
+            [
+                new ObjectSettingEntry(StoreSettings.EmailVerificationEnabled) { Value = emailVerificationEnabled },
+                new ObjectSettingEntry(StoreSettings.EmailVerificationRequired) { Value = emailVerificationRequired },
+            ],
+        };
+
+        _storeServiceMock
+            .Setup(x => x.GetAsync(It.IsAny<IList<string>>(), It.IsAny<string>(), It.IsAny<bool>()))
+            .ReturnsAsync([store]);
     }
 }

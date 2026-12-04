@@ -30,6 +30,10 @@ namespace VirtoCommerce.ProfileExperienceApiModule.Data.Commands
 
         public virtual async Task<OrganizationAggregate> Handle(UpdateOrganizationCommand request, CancellationToken cancellationToken)
         {
+            // Customer groups and the member type are assigned by the store operator, not by the organization itself
+            request.Groups = null;
+            request.MemberType = null;
+
             var organizationAggregate = await _organizationAggregateRepository.GetMemberAggregateRootByIdAsync<OrganizationAggregate>(request.Id);
             _mapper.MapTo(request, organizationAggregate.Organization);
 

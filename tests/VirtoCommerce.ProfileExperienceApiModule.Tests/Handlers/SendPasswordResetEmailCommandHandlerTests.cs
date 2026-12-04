@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
+using FluentValidation;
 using Microsoft.AspNetCore.Identity;
 using Moq;
 using VirtoCommerce.NotificationsModule.Core.Model;
@@ -57,6 +58,48 @@ namespace VirtoCommerce.ProfileExperienceApiModule.Tests.Handlers
             notificationSenderMock.Verify(x => x.ScheduleSendNotificationAsync(It.IsAny<ResetPasswordEmailNotification>()), expectedTimes);
         }
 
+
+        [Theory]
+        [InlineData("/account/login?returnUrl=https://evil.example/")]
+        [InlineData("/reset#")]
+        [InlineData("//evil.example")]
+        public async Task UnsafeUrlSuffix_Throws_WithoutSendingNotification(string urlSuffix)
+        {
+            // Arrange (VCST-7207): the suffix ends up in a mailed link that carries a live reset token
+            var store = new Store { Id = "testStoreId", Url = "http://teststore.com", Email = "store@example.com" };
+            var user = new ApplicationUser { Id = "testUserId", Email = "test@example.com", StoreId = store.Id };
+            var notificationSenderMock = new Mock<INotificationSender>();
+            var handler = GetHandler(notificationSenderMock.Object, store, user);
+            var request = new SendPasswordResetEmailCommand { LoginOrEmail = user.Email, UrlSuffix = urlSuffix };
+
+            // Act
+            var act = () => handler.Handle(request, CancellationToken.None);
+
+            // Assert
+            await Assert.ThrowsAsync<ValidationException>(act);
+            notificationSenderMock.Verify(x => x.ScheduleSendNotificationAsync(It.IsAny<ResetPasswordEmailNotification>()), Times.Never);
+        }
+
+        [Fact]
+        public async Task SafeUrlSuffix_BuildsLinkOnStoreHost()
+        {
+            // Arrange
+            var store = new Store { Id = "testStoreId", Url = "http://teststore.com/", Email = "store@example.com" };
+            var user = new ApplicationUser { Id = "testUserId", Email = "test@example.com", StoreId = store.Id };
+            ResetPasswordEmailNotification sent = null;
+            var notificationSenderMock = new Mock<INotificationSender>();
+            notificationSenderMock
+                .Setup(x => x.ScheduleSendNotificationAsync(It.IsAny<ResetPasswordEmailNotification>()))
+                .Callback<Notification>(x => sent = (ResetPasswordEmailNotification)x);
+            var handler = GetHandler(notificationSenderMock.Object, store, user);
+            var request = new SendPasswordResetEmailCommand { LoginOrEmail = user.Email, UrlSuffix = "account/reset-password/" };
+
+            // Act
+            await handler.Handle(request, CancellationToken.None);
+
+            // Assert
+            Assert.Equal("http://teststore.com/account/reset-password?userId=testUserId&token=testToken", sent?.Url);
+        }
 
         private static SendPasswordResetEmailCommandHandler GetHandler(INotificationSender notificationSender, Store store, ApplicationUser user)
         {

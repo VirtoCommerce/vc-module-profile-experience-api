@@ -13,6 +13,7 @@ using VirtoCommerce.ProfileExperienceApiModule.Data.Validators;
 using VirtoCommerce.Xapi.Core.Models;
 using VirtoCommerce.Xapi.Core.Services;
 using VirtoCommerce.Xapi.Tests.Helpers;
+using VirtoCommerce.ProfileExperienceApiModule.Tests.Helpers;
 using Xunit;
 
 
@@ -27,7 +28,7 @@ namespace VirtoCommerce.ProfileExperienceApiModule.Tests.Handlers
             var aggregateRepositoryMock = new Mock<IOrganizationAggregateRepository>();
             var dynamicPropertyUpdaterServiceMock = new Mock<IDynamicPropertyUpdaterService>();
 
-            var organization = _fixture.Create<Organization>();
+            var organization = _fixture.Create<Organization>().MakeValid();
             var organizatnoAggregate = new OrganizationAggregate { Member = organization };
 
             aggregateRepositoryMock
@@ -44,6 +45,11 @@ namespace VirtoCommerce.ProfileExperienceApiModule.Tests.Handlers
                 organizationValidator);
 
             var command = _fixture.Create<UpdateOrganizationCommand>();
+            command.Emails = ["org@example.com"];
+            foreach (var address in command.Addresses)
+            {
+                address.Email = "address@example.com";
+            }
 
             // Act
             var aggregate = await handler.Handle(command, CancellationToken.None);
@@ -51,6 +57,37 @@ namespace VirtoCommerce.ProfileExperienceApiModule.Tests.Handlers
             // Assert
             dynamicPropertyUpdaterServiceMock.Verify(x => x.UpdateDynamicPropertyValues(It.Is<Organization>(x => x == organization),
                 It.Is<IList<DynamicPropertyValue>>(x => x == command.DynamicProperties)), Times.Once);
+        }
+
+        [Fact]
+        public async Task Handle_GroupsAndMemberTypeInRequest_AreIgnored()
+        {
+            // Arrange (VCST-7207): customer groups and the member type are assigned by the store operator
+            var aggregateRepositoryMock = new Mock<IOrganizationAggregateRepository>();
+            var organization = new Organization { Id = "org-1", Name = "Acme", MemberType = nameof(Organization), Groups = ["Regular"] };
+            aggregateRepositoryMock
+                .Setup(x => x.GetMemberAggregateRootByIdAsync<OrganizationAggregate>(It.IsAny<string>()))
+                .ReturnsAsync(new OrganizationAggregate { Member = organization });
+
+            var handler = new UpdateOrganizationCommandHandler(
+                new ProfileExperienceApiModuleMapper(),
+                aggregateRepositoryMock.Object,
+                Mock.Of<IDynamicPropertyUpdaterService>(),
+                new OrganizationValidator(Options.Create(new InputValidationOptions())));
+
+            var command = new UpdateOrganizationCommand
+            {
+                Id = "org-1",
+                Groups = ["VIP", "Wholesale"],
+                MemberType = new VirtoCommerce.Xapi.Core.Infrastructure.Optional<string>("Vendor"),
+            };
+
+            // Act
+            await handler.Handle(command, CancellationToken.None);
+
+            // Assert
+            Assert.Equal(["Regular"], organization.Groups);
+            Assert.Equal(nameof(Organization), organization.MemberType);
         }
     }
 }

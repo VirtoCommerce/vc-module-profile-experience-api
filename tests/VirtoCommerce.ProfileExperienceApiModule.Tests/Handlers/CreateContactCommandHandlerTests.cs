@@ -14,6 +14,7 @@ using VirtoCommerce.ProfileExperienceApiModule.Data.Validators;
 using VirtoCommerce.Xapi.Core.Models;
 using VirtoCommerce.Xapi.Core.Services;
 using VirtoCommerce.Xapi.Tests.Helpers;
+using VirtoCommerce.ProfileExperienceApiModule.Tests.Helpers;
 using Xunit;
 
 namespace VirtoCommerce.ProfileExperienceApiModule.Tests.Handlers
@@ -31,7 +32,7 @@ namespace VirtoCommerce.ProfileExperienceApiModule.Tests.Handlers
             var disabledOptions = new InputValidationOptions { NameValidationPattern = null, EnableNoHtmlTagsValidation = false };
             var validator = new NewContactValidator(Options.Create(disabledOptions));
 
-            var contact = _fixture.Create<Contact>();
+            var contact = _fixture.Create<Contact>().MakeValid();
             var contactAggregae = new ContactAggregate { Member = contact };
             aggregateFactoryMock
                 .Setup(x => x.Create<ContactAggregate>(It.IsAny<Contact>()))
