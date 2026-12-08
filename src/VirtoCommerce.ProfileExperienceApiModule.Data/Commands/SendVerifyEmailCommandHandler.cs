@@ -14,7 +14,6 @@ using VirtoCommerce.Platform.Core.Security;
 using VirtoCommerce.Platform.Core.Settings;
 using VirtoCommerce.StoreModule.Core.Model;
 using VirtoCommerce.StoreModule.Core.Services;
-using StoreSettings = VirtoCommerce.StoreModule.Core.ModuleConstants.Settings.General;
 
 namespace VirtoCommerce.ProfileExperienceApiModule.Data.Commands
 {
@@ -51,7 +50,8 @@ namespace VirtoCommerce.ProfileExperienceApiModule.Data.Commands
                     user = await userManager.FindByEmailAsync(request.Email);
                 }
 
-                if (user == null || user.StoreId != request.StoreId)
+                // Nothing to verify for a confirmed address, so no mail is sent (the answer stays the same)
+                if (user == null || user.StoreId != request.StoreId || user.EmailConfirmed)
                 {
                     return true;
                 }
@@ -62,10 +62,9 @@ namespace VirtoCommerce.ProfileExperienceApiModule.Data.Commands
                     return true;
                 }
 
-                if (store.Settings.GetValue<bool>(StoreSettings.EmailVerificationEnabled))
-                {
-                    await SendConfirmationEmailNotificationAsync(store, user, request.LanguageCode);
-                }
+                // An unconfirmed account can always ask to confirm its address: accepting an organization invite
+                // requires a confirmed email also in stores that do not verify emails at registration
+                await SendConfirmationEmailNotificationAsync(store, user, request.LanguageCode);
 
                 return true;
             }

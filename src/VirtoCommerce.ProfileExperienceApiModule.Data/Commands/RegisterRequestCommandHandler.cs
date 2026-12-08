@@ -40,11 +40,12 @@ namespace VirtoCommerce.ProfileExperienceApiModule.Data.Commands
         private readonly IAccountService _accountService;
         private readonly NewContactValidator _contactValidator;
         private readonly AccountValidator _accountValidator;
-        private readonly AddressValidator _addressValidator;
         private readonly OrganizationValidator _organizationValidator;
         private readonly IOptions<FrontendSecurityOptions> _securityOptions;
         private readonly IMediator _mediator;
         private readonly IOrganizationMembershipService _organizationMembershipService;
+
+        protected AddressValidator AddressValidator { get; }
 
         protected Store CurrentStore { get; private set; }
         protected string EmailVerificationFlow { get; private set; }
@@ -76,7 +77,7 @@ namespace VirtoCommerce.ProfileExperienceApiModule.Data.Commands
             _accountService = accountService;
             _contactValidator = contactValidator;
             _accountValidator = accountValidator;
-            _addressValidator = addressValidator;
+            AddressValidator = addressValidator;
             _organizationValidator = organizationValidator;
             _securityOptions = securityOptions;
             _mediator = mediator;
@@ -174,9 +175,9 @@ namespace VirtoCommerce.ProfileExperienceApiModule.Data.Commands
             result.Contact = contact;
 
             // Create Security Account
-            // make user with confirmed email immediately if no email verification flow is seleced
-            // other two flows allow user to confirm email
-            account.EmailConfirmed = EmailVerificationFlow == ModuleConstants.RegistrationFlows.NoEmailVerification;
+            // The email is confirmed only through the confirmation link, never by registering it:
+            // without verification the account can sign in, but its email stays unconfirmed
+            account.EmailConfirmed = false;
             // lock account before confirming email
             LockAccount(account, requireAccountLock);
 
@@ -268,11 +269,7 @@ namespace VirtoCommerce.ProfileExperienceApiModule.Data.Commands
                 _contactValidator.ValidateAsync(contact),
                 _accountValidator.ValidateAsync(account)});
 
-            var orgAddresses = organization?.Addresses ?? new List<Address>();
-            foreach (var address in orgAddresses)
-            {
-                validationTasks.Add(_addressValidator.ValidateAsync(address));
-            }
+            // Contact and organization addresses are validated by the contact and organization validators
 
             var validationResults = await Task.WhenAll(validationTasks);
 

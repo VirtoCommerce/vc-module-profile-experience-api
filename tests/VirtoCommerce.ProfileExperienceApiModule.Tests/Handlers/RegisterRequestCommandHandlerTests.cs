@@ -97,6 +97,28 @@ public class RegisterRequestCommandHandlerTests : MoqHelper
         Assert.False(handler.CreateMembershipCalled);
     }
 
+    [Fact]
+    public async Task Handle_StoreWithoutEmailVerification_DoesNotMarkEmailConfirmed()
+    {
+        // Arrange (VCST-7207): registering an address is no proof of owning it
+        SetupCommonMocks();
+        ApplicationUser createdAccount = null;
+        _accountServiceMock
+            .Setup(x => x.CreateAccountAsync(It.IsAny<ApplicationUser>()))
+            .Callback<ApplicationUser>(u => { u.Id = "user-1"; createdAccount = u; })
+            .ReturnsAsync(IdentityResult.Success);
+        var handler = BuildCapturingHandler();
+        handler.Flow = ProfileExperienceApiModule.Data.ModuleConstants.RegistrationFlows.NoEmailVerification;
+
+        // Act
+        var result = await handler.Handle(BuildCommand(withOrganization: false), CancellationToken.None);
+
+        // Assert — the account can sign in (not locked), but its email is not confirmed
+        Assert.True(result.AccountCreationResult?.Succeeded);
+        Assert.False(createdAccount.EmailConfirmed);
+        Assert.Null(createdAccount.LockoutEnd);
+    }
+
     private void SetupCommonMocks()
     {
         _mapperMock
@@ -194,6 +216,8 @@ public class RegisterRequestCommandHandlerTests : MoqHelper
             contactValidator, accountValidator, addressValidator, organizationValidator,
             securityOptions, mediator, organizationMembershipService)
     {
+        public string Flow { get; set; } = "";
+
         public bool CreateMembershipCalled { get; private set; }
         public ApplicationUser CapturedAccount { get; private set; }
         public string CapturedOrganizationId { get; private set; }
@@ -206,7 +230,7 @@ public class RegisterRequestCommandHandlerTests : MoqHelper
         {
             // Bypass store/role lookup. Protected properties with private setters require reflection.
             SetProtected("CurrentStore", new Store { Id = "store-1", DefaultCurrency = "USD", DefaultLanguage = "en-US" });
-            SetProtected("EmailVerificationFlow", "");
+            SetProtected("EmailVerificationFlow", Flow);
             SetProtected("DefaultContactStatus", "Active");
             SetProtected("DefaultOrganizationStatus", "Active");
             SetProtected("MaintainerRole", new Role { Id = "r-maintainer", Name = "org-maintainer" });

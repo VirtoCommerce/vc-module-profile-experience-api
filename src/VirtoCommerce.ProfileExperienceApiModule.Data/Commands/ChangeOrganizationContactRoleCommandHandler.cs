@@ -71,11 +71,8 @@ namespace VirtoCommerce.ProfileExperienceApiModule.Data.Commands
                 return result;
             }
 
-            var storeId = request.StoreId;
-            if (string.IsNullOrEmpty(storeId))
-            {
-                storeId = await GetUserStoreIdAsync(userId);
-            }
+            // The allowed roles come from the target user's own store, never from a store chosen by the caller
+            var storeId = await GetUserStoreIdAsync(userId);
 
             var roles = await ResolveRoles(request.RoleIds, storeId, result);
 
