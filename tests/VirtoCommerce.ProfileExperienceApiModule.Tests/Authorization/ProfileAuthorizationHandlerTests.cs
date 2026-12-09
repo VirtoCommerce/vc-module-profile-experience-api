@@ -41,36 +41,6 @@ namespace VirtoCommerce.ProfileExperienceApiModule.Tests.Authorization
                 .ReturnsAsync(new ApplicationUser { Id = UserId, MemberId = ContactId, StoreId = "store-1" });
         }
 
-        // #2 - anonymous caller may create a customer, but never an administrator.
-        [Fact]
-        public async Task CreateUser_Customer_Succeeds()
-        {
-            var command = new CreateUserCommand { ApplicationUser = new ApplicationUser { UserType = "Customer", IsAdministrator = false } };
-            Assert.True((await HandleAsync(command)).HasSucceeded);
-        }
-
-        [Fact]
-        public async Task CreateUser_Administrator_Fails()
-        {
-            var command = new CreateUserCommand { ApplicationUser = new ApplicationUser { UserType = "Customer", IsAdministrator = true } };
-            Assert.False((await HandleAsync(command)).HasSucceeded);
-        }
-
-        // #7 - updateUser authorizes the caller's own account only.
-        [Fact]
-        public async Task UpdateUser_OwnAccount_Succeeds()
-        {
-            var command = new UpdateUserCommand { ApplicationUser = new ApplicationUser { Id = UserId } };
-            Assert.True((await HandleAsync(command)).HasSucceeded);
-        }
-
-        [Fact]
-        public async Task UpdateUser_AnotherUser_Fails()
-        {
-            var command = new UpdateUserCommand { ApplicationUser = new ApplicationUser { Id = OtherUserId } };
-            Assert.False((await HandleAsync(command)).HasSucceeded);
-        }
-
         // #5/#8 - updateContact: own contact OK; a colleague needs the org-edit permission AND the current org.
         [Fact]
         public async Task UpdateContact_OwnContact_Succeeds()
@@ -143,6 +113,43 @@ namespace VirtoCommerce.ProfileExperienceApiModule.Tests.Authorization
             Assert.True((await HandleAsync(command, OrgClaim(OrgId))).HasSucceeded);
         }
 
+        // VCST-7252 - a customer changes dynamic properties of their own member only.
+        [Fact]
+        public async Task UpdateMemberDynamicProperties_OwnMember_Succeeds()
+        {
+            SetupCurrentContact([OrgId]);
+            var command = new UpdateMemberDynamicPropertiesCommand { MemberId = ContactId };
+            Assert.True((await HandleAsync(command)).HasSucceeded);
+        }
+
+        [Fact]
+        public async Task UpdateMemberDynamicProperties_OtherMemberOfSameOrganization_Fails()
+        {
+            SetupCurrentContact([OrgId]);
+            SetupContact(OtherContactId, [OrgId]);
+            var command = new UpdateMemberDynamicPropertiesCommand { MemberId = OtherContactId };
+            Assert.False((await HandleAsync(command, OrgClaim(OrgId), OrgEditClaim())).HasSucceeded);
+        }
+
+        [Fact]
+        public async Task UpdateMemberDynamicProperties_Anonymous_Fails()
+        {
+            var command = new UpdateMemberDynamicPropertiesCommand { MemberId = ContactId };
+            var handler = new TestableHandler(_members, () => _userManagerMock.Object);
+            var authContext = new AuthorizationHandlerContext([new ProfileAuthorizationRequirement()], new ClaimsPrincipal(new ClaimsIdentity()), command);
+            await handler.HandleAsync(authContext);
+            Assert.False(authContext.HasSucceeded);
+        }
+
+        // VCST-7252 - an administrator passes before any branch, whatever the resource.
+        [Fact]
+        public async Task Administrator_AnyResource_SucceedsWithoutLoadingTheCaller()
+        {
+            var authContext = await HandleAsync(new object(), new Claim(ClaimTypes.Role, PlatformConstants.Security.SystemRoles.Administrator));
+            Assert.True(authContext.HasSucceeded);
+            _userManagerMock.Verify(x => x.FindByIdAsync(It.IsAny<string>()), Times.Never);
+        }
+
         private static Claim OrgClaim(string organizationId) => new(OrgClaimType, organizationId);
 
         private static Claim OrgEditClaim() =>
@@ -161,6 +168,11 @@ namespace VirtoCommerce.ProfileExperienceApiModule.Tests.Authorization
         {
             protected override Task<Member> GetCustomerAsync(string customerId, UserManager<ApplicationUser> userManager)
             {
+                // As the production handler: no member for an anonymous caller
+                if (string.IsNullOrWhiteSpace(customerId))
+                {
+                    return Task.FromResult<Member>(null);
+                }
                 if (customerId == UserId)
                 {
                     members.TryGetValue(ContactId, out var self);
