@@ -95,6 +95,10 @@ namespace VirtoCommerce.ProfileExperienceApiModule.Data.Authorization
                         && updateOrganizationCommand.Id.EqualsIgnoreCase(currentOrganizationId)
                         && await HasActiveAccessToOrganizationAsync(currentContact, currentUserId, currentOrganizationId);
                     break;
+                case UpdateMemberDynamicPropertiesCommand updateMemberDynamicPropertiesCommand:
+                    // A customer changes dynamic properties of their own member only (VCST-7252)
+                    result = currentMember != null && updateMemberDynamicPropertiesCommand.MemberId == currentMember.Id;
+                    break;
                 case UpdatePersonalDataCommand updatePersonalDataCommand:
                     updatePersonalDataCommand.UserId = currentUserId;
                     result = !string.IsNullOrEmpty(currentUserId);

@@ -675,6 +675,49 @@ namespace VirtoCommerce.ProfileExperienceApiModule.Tests.Authorization
         }
 
         [Fact]
+        public async Task UpdateMemberDynamicProperties_OwnMember_Succeeds()
+        {
+            // Arrange: no customer:update permission is needed for the caller's own member
+            SetupCurrentContact(new Contact { Id = ContactId, Organizations = [OrgId] });
+            var command = new UpdateMemberDynamicPropertiesCommand { MemberId = ContactId };
+
+            // Act
+            var authContext = await HandleAsync(command);
+
+            // Assert
+            Assert.True(authContext.HasSucceeded);
+        }
+
+        [Fact]
+        public async Task UpdateMemberDynamicProperties_OtherMemberOfSameOrganization_Fails()
+        {
+            // Arrange: even an organization maintainer changes only their own member
+            SetupCurrentContact(new Contact { Id = ContactId, Organizations = [OrgId] });
+            SetupContact(OtherContactId, new Contact { Id = OtherContactId, Organizations = [OrgId] });
+            var command = new UpdateMemberDynamicPropertiesCommand { MemberId = OtherContactId };
+
+            // Act
+            var authContext = await HandleAsync(command, OrgClaim(OrgId), OrgEditClaim());
+
+            // Assert
+            Assert.False(authContext.HasSucceeded);
+        }
+
+        [Fact]
+        public async Task UpdateMemberDynamicProperties_Anonymous_Fails()
+        {
+            // Arrange
+            var command = new UpdateMemberDynamicPropertiesCommand { MemberId = ContactId };
+            var authContext = new AuthorizationHandlerContext([new ProfileAuthorizationRequirement()], new ClaimsPrincipal(new ClaimsIdentity()), command);
+
+            // Act
+            await CreateHandler().HandleAsync(authContext);
+
+            // Assert
+            Assert.False(authContext.HasSucceeded);
+        }
+
+        [Fact]
         public async Task Administrator_AnyResource_SucceedsWithoutLoadingTheCaller()
         {
             // Act: an administrator passes before any branch, whatever the resource

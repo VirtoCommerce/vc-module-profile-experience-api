@@ -309,6 +309,20 @@ namespace VirtoCommerce.ProfileExperienceApiModule.Data.Schemas
                           })
                           .FieldType);
 
+            _ = schema.Mutation.AddField(FieldBuilder<object, IMemberAggregateRoot>
+                        .Create("updateMemberDynamicProperties", GraphTypeExtensionHelper.GetActualType<MemberType>())
+                        .Argument(GraphTypeExtensionHelper.GetActualComplexType<NonNullGraphType<InputUpdateMemberDynamicPropertiesType>>(), _commandName)
+                        .ResolveAsync(async context =>
+                        {
+                            var type = GenericTypeHelper.GetActualType<UpdateMemberDynamicPropertiesCommand>();
+                            var command = (UpdateMemberDynamicPropertiesCommand)context.GetArgument(type, _commandName);
+                            // The caller's own member only; the back office changes other members through the platform REST API
+                            await CheckAuthAsync(context, command);
+
+                            return await context.GetMediator().Send(command);
+                        })
+                        .FieldType);
+
             _ = schema.Mutation.AddField(FieldBuilder<object, bool>
                         .Create("sendVerifyEmail", typeof(BooleanGraphType))
                         .Argument(GraphTypeExtensionHelper.GetActualType<InputSendVerifyEmailType>(), _commandName)
@@ -585,7 +599,6 @@ namespace VirtoCommerce.ProfileExperienceApiModule.Data.Schemas
             schema.Mutation.AddField(NotSupportedMutation<InputCreateContactType>("createContact", GraphTypeExtensionHelper.GetActualType<ContactType>(), CustomerRestApiHint));
             schema.Mutation.AddField(NotSupportedMutation<InputCreateOrganizationType>("createOrganization", GraphTypeExtensionHelper.GetActualType<OrganizationType>(), CustomerRestApiHint));
             schema.Mutation.AddField(NotSupportedMutation<InputDeleteContactType>("deleteContact", typeof(BooleanGraphType), CustomerRestApiHint));
-            schema.Mutation.AddField(NotSupportedMutation<InputUpdateMemberDynamicPropertiesType>("updateMemberDynamicProperties", GraphTypeExtensionHelper.GetActualType<MemberType>(), CustomerRestApiHint));
 #pragma warning restore VC0016
         }
 

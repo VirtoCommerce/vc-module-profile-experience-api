@@ -37,7 +37,6 @@ namespace VirtoCommerce.ProfileExperienceApiModule.Tests.Schemas
             { "createContact", true, CustomerRestApi },
             { "createOrganization", true, CustomerRestApi },
             { "deleteContact", true, CustomerRestApi },
-            { "updateMemberDynamicProperties", true, CustomerRestApi },
         };
 
         [Theory]
@@ -76,6 +75,7 @@ namespace VirtoCommerce.ProfileExperienceApiModule.Tests.Schemas
         [InlineData("requestRegistration", true)]
         [InlineData("registerByInvitation", true)]
         [InlineData("updateContact", true)]
+        [InlineData("updateMemberDynamicProperties", true)]
         public void CustomerScenarioField_IsNotDeprecated(string fieldName, bool isMutation)
         {
             // Arrange

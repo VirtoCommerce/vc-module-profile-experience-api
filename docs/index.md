@@ -100,7 +100,8 @@ These fields are not used by any customer (Virto Commerce Frontend) scenario. Th
 |`createContact` mutation|`POST /api/contacts`|
 |`createOrganization` mutation|`POST /api/organizations`|
 |`deleteContact` mutation|`DELETE /api/members`|
-|`updateMemberDynamicProperties` mutation|`PUT /api/members`|
+
+`updateMemberDynamicProperties` stays supported for the caller's own member: a signed-in customer changes dynamic properties of their own contact with it, without the `customer:update` permission. Any other `memberId` is refused with the `Forbidden` error; the back office changes other members through `PUT /api/members`.
 
 The error looks like this:
 
