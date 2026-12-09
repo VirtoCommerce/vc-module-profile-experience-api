@@ -9,6 +9,7 @@ using VirtoCommerce.Platform.Core.Security;
 
 namespace VirtoCommerce.ProfileExperienceApiModule.Data.Commands
 {
+    [Obsolete("The updateUser GraphQL mutation is not supported. Use the platform security REST API (PUT /api/platform/security/users), or the updateContact and updatePersonalData mutations for the current user.", DiagnosticId = "VC0016", UrlFormat = "https://docs.virtocommerce.org/products/products-virto3-versions")]
     public class UpdateUserCommandHandler : UserCommandHandlerBase, IRequestHandler<UpdateUserCommand, IdentityResult>
     {
         public UpdateUserCommandHandler(Func<UserManager<ApplicationUser>> userManager, IOptions<AuthorizationOptions> securityOptions)

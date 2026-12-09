@@ -75,10 +75,6 @@ namespace VirtoCommerce.ProfileExperienceApiModule.Data.Authorization
                 case VendorAggregate vendorAggregate:
                     result = await CanReadVendorAsync(vendorAggregate, currentContact, currentUserId, currentOrganizationId, userManager);
                     break;
-                case Role:
-                    //Can be checked only with platform permission
-                    result = true;
-                    break;
                 case CreateContactCommand:
                     //Anonymous user can create contact (self-registration). Organizations and groups are always stripped by the handler.
                     result = true;
@@ -100,7 +96,9 @@ namespace VirtoCommerce.ProfileExperienceApiModule.Data.Authorization
                     result = await IsInOrganizationAsync(currentContact, currentUserId, currentOrganizationId, deleteContactCommand.ContactId, userManager)
                         && await BelongsOnlyToOrganizationAsync(deleteContactCommand.ContactId, currentOrganizationId, userManager);
                     break;
+#pragma warning disable VC0016 // Type or member is obsolete
                 case DeleteUserCommand deleteUserCommand when currentContact != null:
+#pragma warning restore VC0016 // Type or member is obsolete
                     var allowDelete = true;
                     foreach (var userName in deleteUserCommand.UserNames)
                     {
@@ -136,11 +134,9 @@ namespace VirtoCommerce.ProfileExperienceApiModule.Data.Authorization
                     //Can be checked only with platform permission
                     result = true;
                     break;
-                case UpdateRoleCommand:
-                    //Can be checked only with platform permission
-                    result = true;
-                    break;
+#pragma warning disable VC0016 // Type or member is obsolete
                 case UpdateUserCommand updateUserCommand:
+#pragma warning restore VC0016 // Type or member is obsolete
                     result = !string.IsNullOrEmpty(currentUserId) && updateUserCommand.ApplicationUser?.Id == currentUserId;
                     break;
                 case UpdatePersonalDataCommand updatePersonalDataCommand:

@@ -18,8 +18,8 @@ List of available queries:
 |-|-|-|-|
 |1|[organization](#organization)|`id`|Organization|
 |2|[contact](#contact)|`id`|Contact|
-|3|[role](#role)|`roleName`|Role|
-|4|[user](#user)|`id` `userName` `email` `loginProvider` `providerKey`|User|
+|3|[role](#role)|`roleName`|Role. **Not supported** (deprecated): returns the `NOT_SUPPORTED` error, use [`GET /api/platform/security/roles/{roleName}`](#not-supported-security-fields)|
+|4|[user](#user)|`id` `userName` `email` `loginProvider` `providerKey`|User. **Not supported** (deprecated): returns the `NOT_SUPPORTED` error, use [`GET /api/platform/security/users/...`](#not-supported-security-fields); for the current user, use `me`|
 
 ### Organization
 With this query, you can get the organization (company) by its ID:
@@ -78,36 +78,26 @@ With this query, you can get the contact by its ID:
 ```
 
 ### Role
-With this query, you can get the role by its name:
-
-```
-{
-  role(roleName: "Store administrator") {
-    id
-    name
-    permissions
-  }
-}
-```
+Not supported. The query is deprecated and returns the `NOT_SUPPORTED` error. Use the platform REST API `GET /api/platform/security/roles/{roleName}`.
 
 ### User
-With this query, you can get the user by a few arguments
+Not supported. The query is deprecated and returns the `NOT_SUPPORTED` error. Use the `me` query for the current user, or the platform REST API `/api/platform/security/users` for other users.
 
-```
+## Not supported security fields
+The `user` and `role` queries and the `updateUser`, `deleteUsers` and `updateRole` mutations copied the platform security REST API and are not used by the Virto Commerce Frontend. They are deprecated, kept in the schema so that existing clients still validate, and return this error for every caller, administrators included:
+
+```json
 {
-  user(id: "9b605a3096ba4cc8bc0b8d80c397c59f") {
-    accessFailedCount
-    contact {
-      id
-      name
+  "errors": [
+    {
+      "message": "The 'updateRole' field is not supported. Use the platform security REST API (/api/platform/security) instead.",
+      "extensions": { "code": "NOT_SUPPORTED" }
     }
-    createdDate
-    email
-    isAdministrator
-    passwordHash
-  }
+  ]
 }
 ```
+
+Use the platform security REST API (`/api/platform/security`) instead. The C# types behind these fields (`UpdateRoleCommand`, `GetRoleQuery`, `DeleteUserCommand`, `UpdateUserCommand`, their handlers and input types) are marked `[Obsolete]` with the `VC0016` diagnostic ID and will be removed in a future version.
 
 ## Queryable Objects
 This **Profile type schema** represents queryable objects for X-Profile:
@@ -125,13 +115,13 @@ List of mutations:
 |4|[lockOrganizationContact](#lockOrganizationContact)|`userId!`|Set _Locked_ status to a specified contact|
 |5|[unlockOrganizationContact](#unlockOrganizationContact)|`userId!`|Set _Approved_ status to a specified contact|
 |6|[createUser](#createuser)|`id` `email` `createdBy` `createdDate` `isAdministrator` `lockoutEnabled` `lockoutEnd` `logins` `memberId` `password` `phoneNumber` `phoneContactConfirmed` `photoUrl` `roles` `storeId` `twoFactorEnabled` `userName` `userType`|Creates a user|
-|7|[updateUser](#updateuser)|`accessFailedCount` `email!` `id!` `isAdministrator` `lockoutEnabled` `lockoutEnd` `memberId` `phoneNumber` `phoneNumberConfirmed` `photoUrl` `roles` `storeId` `twoFactorEnabled` `userName!` `userType!` `passwordHash` `securityStamp!`|Updates a user|
+|7|[updateUser](#updateuser)|`accessFailedCount` `email!` `id!` `isAdministrator` `lockoutEnabled` `lockoutEnd` `memberId` `phoneNumber` `phoneNumberConfirmed` `photoUrl` `roles` `storeId` `twoFactorEnabled` `userName!` `userType!` `passwordHash` `securityStamp!`|Updates a user. **Not supported** (deprecated): returns the `NOT_SUPPORTED` error, use [`PUT /api/platform/security/users`](#not-supported-security-fields); for the current user, use `updateContact` and `updatePersonalData`|
 |8|[changeOrganizationContactRole](#changeOrganizationContactRole)|`userId! roleIds!`|Assign roles to a specified user|
-|9|[deleteUsers](#deleteusers)|`userNames!`|Delete users|
+|9|[deleteUsers](#deleteusers)|`userNames!`|Delete users. **Not supported** (deprecated): returns the `NOT_SUPPORTED` error, use [`DELETE /api/platform/security/users`](#not-supported-security-fields)|
 |10|[updateAddresses](#updateaddresses)|`contactId!` `addresses!`|Update an addresses|
 |11|[createOrganization](#createorganization)|`id` `name` `memberType` `addresses` `phones` `emails` `groups`|Creates an organization (obsolete, use [registrationRequest](#registrationRequest))|
 |12|[updateOrganization](#updateorganization)|`id!` `name` `memberType` `addresses` `phones` `emails` `groups`|Updates an organization|
-|13|[updateRole](#updaterole)|`concurrencyStamp` `id!` `name!` `description` `permissions!`|Updates a role|
+|13|[updateRole](#updaterole)|`concurrencyStamp` `id!` `name!` `description` `permissions!`|Updates a role. **Not supported** (deprecated): returns the `NOT_SUPPORTED` error, use [`PUT /api/platform/security/roles`](#not-supported-security-fields)|
 |14|[registrationRequest](#registrationRequest)|`storeId!` `company!` `contact` `account`|Registers customer or company|
 |15|[sendVerifyEmail](#sendVerifyEmail)|`storeId!` `languageCode!` `userId` `email`|Send email verification email by either userid or email|
 
@@ -274,6 +264,8 @@ mutation($command: InputCreateUserType!) {
 ```
 
 ### UpdateUser
+Not supported. The mutation is deprecated and returns the `NOT_SUPPORTED` error. Use the `updateContact` and `updatePersonalData` mutations for the current user, or the platform REST API `PUT /api/platform/security/users`.
+
 #### Query:
 
 ```
@@ -331,6 +323,8 @@ mutation changeOrganizationContactRole($command:  InputChangeOrganizationContact
 ```
 
 ### DeleteUsers
+Not supported. The mutation is deprecated and returns the `NOT_SUPPORTED` error. Use the platform REST API `DELETE /api/platform/security/users`.
+
 #### Query:
 
 ```
@@ -452,6 +446,8 @@ mutation($command: InputUpdateOrganizationType!) {
 ```
 
 ### UpdateRole
+Not supported. The mutation is deprecated and returns the `NOT_SUPPORTED` error. Use the platform REST API `PUT /api/platform/security/roles`, which requires the `platform:security:roles:create` or `platform:security:roles:update` permission.
+
 #### Query:
 
 ```

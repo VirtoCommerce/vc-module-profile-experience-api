@@ -42,6 +42,13 @@ namespace VirtoCommerce.ProfileExperienceApiModule.Data.Schemas
     {
         public const string _commandName = "command";
 
+        /// <summary>
+        /// GraphQL error code returned by the security fields that copied the platform security REST API.
+        /// </summary>
+        public const string NotSupportedErrorCode = "NOT_SUPPORTED";
+
+        private const string SecurityFieldDeprecationReason = "Not supported. Use the platform security REST API (/api/platform/security) instead. This field will be removed in a future version.";
+
         private readonly IAuthorizationService _authorizationService;
         private readonly Func<SignInManager<ApplicationUser>> _signInManagerFactory;
         private readonly IMemberAggregateFactory _factory;
@@ -532,19 +539,8 @@ namespace VirtoCommerce.ProfileExperienceApiModule.Data.Schemas
                     new QueryArgument<StringGraphType> { Name = "loginProvider" },
                     new QueryArgument<StringGraphType> { Name = "providerKey" }),
                 Type = GraphTypeExtensionHelper.GetActualType<UserType>(),
-                Resolver = new FuncFieldResolver<object>(async context =>
-                {
-                    var user = await context.GetMediator().Send(new GetUserQuery(
-                        id: context.GetArgument<string>("id"),
-                        email: context.GetArgument<string>("email"),
-                        userName: context.GetArgument<string>("userName"),
-                        loginProvider: context.GetArgument<string>("loginProvider"),
-                        providerKey: context.GetArgument<string>("providerKey")));
-
-                    await CheckAuthAsync(context, user);
-
-                    return user;
-                })
+                DeprecationReason = SecurityFieldDeprecationReason,
+                Resolver = new FuncFieldResolver<object>(context => throw NotSupportedFieldError(context)),
             });
 
             #region role query
@@ -567,15 +563,8 @@ namespace VirtoCommerce.ProfileExperienceApiModule.Data.Schemas
                     new QueryArgument<NonNullGraphType<StringGraphType>> { Name = "roleName" }
                 ),
                 Type = GraphTypeExtensionHelper.GetActualType<RoleType>(),
-                Resolver = new FuncFieldResolver<object>(async context =>
-                {
-                    // Require the security read permission before loading the role, so role existence is not disclosed.
-                    await CheckAuthAsync(context, new Role(), PlatformPermissions.SecurityQuery);
-
-                    var result = await context.GetMediator().Send(new GetRoleQuery(context.GetArgument<string>("roleName")));
-
-                    return result;
-                })
+                DeprecationReason = SecurityFieldDeprecationReason,
+                Resolver = new FuncFieldResolver<object>(context => throw NotSupportedFieldError(context)),
             });
 
             #region invite user
@@ -751,14 +740,11 @@ namespace VirtoCommerce.ProfileExperienceApiModule.Data.Schemas
             #endregion
             _ = schema.Mutation.AddField(FieldBuilder<object, IdentityResult>
                         .Create("updateUser", GraphTypeExtensionHelper.GetActualType<IdentityResultType>())
+#pragma warning disable VC0016 // Type or member is obsolete
                         .Argument(GraphTypeExtensionHelper.GetActualComplexType<NonNullGraphType<InputUpdateUserType>>(), _commandName)
-                        .ResolveAsync(async context =>
-                        {
-                            var type = GenericTypeHelper.GetActualType<UpdateUserCommand>();
-                            var command = (UpdateUserCommand)context.GetArgument(type, _commandName);
-                            await CheckAuthAsync(context, command);
-                            return await context.GetMediator().Send(command);
-                        })
+#pragma warning restore VC0016 // Type or member is obsolete
+                        .DeprecationReason(SecurityFieldDeprecationReason)
+                        .Resolve(context => throw NotSupportedFieldError(context))
                         .FieldType);
 
             _ = schema.Mutation.AddField(FieldBuilder<object, IdentityResultResponse>
@@ -793,14 +779,11 @@ namespace VirtoCommerce.ProfileExperienceApiModule.Data.Schemas
             #endregion
             _ = schema.Mutation.AddField(FieldBuilder<object, IdentityResult>
                         .Create("deleteUsers", GraphTypeExtensionHelper.GetActualType<IdentityResultType>())
+#pragma warning disable VC0016 // Type or member is obsolete
                         .Argument(GraphTypeExtensionHelper.GetActualComplexType<NonNullGraphType<InputDeleteUserType>>(), _commandName)
-                        .ResolveAsync(async context =>
-                        {
-                            var type = GenericTypeHelper.GetActualType<DeleteUserCommand>();
-                            var command = (DeleteUserCommand)context.GetArgument(type, _commandName);
-                            await CheckAuthAsync(context, command, PlatformPermissions.SecurityDelete);
-                            return await context.GetMediator().Send(command);
-                        })
+#pragma warning restore VC0016 // Type or member is obsolete
+                        .DeprecationReason(SecurityFieldDeprecationReason)
+                        .Resolve(context => throw NotSupportedFieldError(context))
                         .FieldType);
 
             #region update role query
@@ -824,16 +807,24 @@ namespace VirtoCommerce.ProfileExperienceApiModule.Data.Schemas
             #endregion
             _ = schema.Mutation.AddField(FieldBuilder<object, IdentityResult>
                         .Create("updateRole", GraphTypeExtensionHelper.GetActualType<IdentityResultType>())
+#pragma warning disable VC0016 // Type or member is obsolete
                         .Argument(GraphTypeExtensionHelper.GetActualComplexType<NonNullGraphType<InputUpdateRoleType>>(), _commandName)
-                        .ResolveAsync(async context =>
-                        {
-                            var type = GenericTypeHelper.GetActualType<UpdateRoleCommand>();
-                            var command = (UpdateRoleCommand)context.GetArgument(type, _commandName);
-                            await CheckAuthAsync(context, command, PlatformPermissions.SecurityUpdate);
-
-                            return await context.GetMediator().Send(command);
-                        })
+#pragma warning restore VC0016 // Type or member is obsolete
+                        .DeprecationReason(SecurityFieldDeprecationReason)
+                        .Resolve(context => throw NotSupportedFieldError(context))
                         .FieldType);
+        }
+
+        /// <summary>
+        /// The error the security fields that copied the platform security REST API return: they run nothing,
+        /// whoever calls them, and are left in the schema only so that existing clients still validate.
+        /// </summary>
+        protected static ExecutionError NotSupportedFieldError(IResolveFieldContext context)
+        {
+            return new ExecutionError($"The '{context.FieldDefinition.Name}' field is not supported. Use the platform security REST API (/api/platform/security) instead.")
+            {
+                Code = NotSupportedErrorCode,
+            };
         }
 
         // PT-1654: Fix Authentication

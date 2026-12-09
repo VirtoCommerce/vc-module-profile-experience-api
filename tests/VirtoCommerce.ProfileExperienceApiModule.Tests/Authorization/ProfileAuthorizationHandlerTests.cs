@@ -15,6 +15,8 @@ using VirtoCommerce.ProfileExperienceApiModule.Data.Authorization;
 using VirtoCommerce.ProfileExperienceApiModule.Data.Commands;
 using Xunit;
 
+#pragma warning disable VC0016 // UpdateUserCommand is obsolete (VCST-7252); its authorization is still tested until it is removed
+
 namespace VirtoCommerce.ProfileExperienceApiModule.Tests.Authorization
 {
     public class ProfileAuthorizationHandlerTests
