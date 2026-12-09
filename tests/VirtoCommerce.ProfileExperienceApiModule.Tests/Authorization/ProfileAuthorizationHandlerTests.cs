@@ -116,134 +116,14 @@ namespace VirtoCommerce.ProfileExperienceApiModule.Tests.Authorization
                 Times.Never);
         }
 
-        [Fact]
-        public async Task UpdateUser_Self_Succeeds()
-        {
-            // Arrange
-            SetupCurrentContact(new Contact { Id = ContactId, Organizations = [OrgId] });
-            var command = new UpdateUserCommand { ApplicationUser = new ApplicationUser { Id = UserId } };
 
-            // Act
-            var authContext = await HandleAsync(command);
 
-            // Assert
-            Assert.True(authContext.HasSucceeded);
-        }
 
-        [Fact]
-        public async Task UpdateUser_SelfWithoutContact_Succeeds()
-        {
-            // Arrange
-            SetupCurrentContact(null);
-            var command = new UpdateUserCommand { ApplicationUser = new ApplicationUser { Id = UserId } };
 
-            // Act
-            var authContext = await HandleAsync(command);
 
-            // Assert
-            Assert.True(authContext.HasSucceeded);
-        }
 
-        [Fact]
-        public async Task UpdateUser_OtherUserOfSameOrganization_WithoutPermission_Fails()
-        {
-            // Arrange: before VCST-6970 any organization member could rewrite colleagues (password hash, roles, user type)
-            SetupCurrentContact(new Contact { Id = ContactId, Organizations = [OrgId] });
-            SetupOtherUserInOrganization();
-            var command = new UpdateUserCommand { ApplicationUser = new ApplicationUser { Id = OtherUserId } };
 
-            // Act
-            var authContext = await HandleAsync(command);
 
-            // Assert
-            Assert.False(authContext.HasSucceeded);
-        }
-
-        [Fact]
-        public async Task UpdateUser_OtherUserOfSameOrganization_EvenWithSecurityUpdatePermission_Fails()
-        {
-            // Arrange (VCST-6974): the storefront API updates the caller's own account only; managing other
-            // users is a back-office operation even for a caller that holds platform:security:update.
-            SetupCurrentContact(new Contact { Id = ContactId, Organizations = [OrgId] });
-            SetupOtherUserInOrganization();
-            var command = new UpdateUserCommand { ApplicationUser = new ApplicationUser { Id = OtherUserId } };
-
-            // Act
-            var authContext = await HandleAsync(command, OrgClaim(OrgId), new Claim(PlatformConstants.Security.Claims.PermissionClaimType, PlatformConstants.Security.Permissions.SecurityUpdate));
-
-            // Assert
-            Assert.False(authContext.HasSucceeded);
-        }
-
-        [Fact]
-        public async Task UpdateUser_UserIdEqualsOwnContactId_IsNotTreatedAsSelf()
-        {
-            // Arrange: the old check compared the target user id with the caller's contact id
-            SetupCurrentContact(new Contact { Id = ContactId, Organizations = [OrgId] });
-            var command = new UpdateUserCommand { ApplicationUser = new ApplicationUser { Id = ContactId } };
-
-            // Act
-            var authContext = await HandleAsync(command);
-
-            // Assert
-            Assert.False(authContext.HasSucceeded);
-        }
-
-        [Fact]
-        public async Task UpdateUser_Anonymous_Fails()
-        {
-            // Arrange
-            var command = new UpdateUserCommand { ApplicationUser = new ApplicationUser { Id = null } };
-            var handler = CreateHandler();
-            var authContext = new AuthorizationHandlerContext([new ProfileAuthorizationRequirement()], new ClaimsPrincipal(new ClaimsIdentity()), command);
-
-            // Act
-            await handler.HandleAsync(authContext);
-
-            // Assert
-            Assert.False(authContext.HasSucceeded);
-        }
-
-        [Fact]
-        public async Task UpdateUser_Administrator_Succeeds()
-        {
-            // Arrange
-            var command = new UpdateUserCommand { ApplicationUser = new ApplicationUser { Id = OtherUserId } };
-
-            // Act
-            var authContext = await HandleAsync(command, new Claim(ClaimTypes.Role, PlatformConstants.Security.SystemRoles.Administrator));
-
-            // Assert
-            Assert.True(authContext.HasSucceeded);
-        }
-
-        [Fact]
-        public async Task CreateUser_Anonymous_Succeeds()
-        {
-            // Arrange (VCST-6974): anonymous self-registration is allowed; security data is stripped by the handler
-            var command = new CreateUserCommand { ApplicationUser = new ApplicationUser { UserType = "Customer" } };
-            var authContext = new AuthorizationHandlerContext([new ProfileAuthorizationRequirement()], new ClaimsPrincipal(new ClaimsIdentity()), command);
-
-            // Act
-            await CreateHandler().HandleAsync(authContext);
-
-            // Assert
-            Assert.True(authContext.HasSucceeded);
-        }
-
-        [Fact]
-        public async Task CreateContact_Anonymous_Succeeds()
-        {
-            // Arrange
-            var command = new CreateContactCommand();
-            var authContext = new AuthorizationHandlerContext([new ProfileAuthorizationRequirement()], new ClaimsPrincipal(new ClaimsIdentity()), command);
-
-            // Act
-            await CreateHandler().HandleAsync(authContext);
-
-            // Assert
-            Assert.True(authContext.HasSucceeded);
-        }
 
         [Fact]
         public async Task UpdateContact_Self_Succeeds()
@@ -377,6 +257,60 @@ namespace VirtoCommerce.ProfileExperienceApiModule.Tests.Authorization
             Assert.False(authContext.HasSucceeded);
         }
 
+        [Fact]
+        public async Task UpdateMemberDynamicProperties_OwnMember_Succeeds()
+        {
+            // Arrange: no customer:update permission is needed for the caller's own member
+            SetupCurrentContact(new Contact { Id = ContactId, Organizations = [OrgId] });
+            var command = new UpdateMemberDynamicPropertiesCommand { MemberId = ContactId };
+
+            // Act
+            var authContext = await HandleAsync(command);
+
+            // Assert
+            Assert.True(authContext.HasSucceeded);
+        }
+
+        [Fact]
+        public async Task UpdateMemberDynamicProperties_OtherMemberOfSameOrganization_Fails()
+        {
+            // Arrange: even an organization maintainer changes only their own member
+            SetupCurrentContact(new Contact { Id = ContactId, Organizations = [OrgId] });
+            SetupContact(OtherContactId, new Contact { Id = OtherContactId, Organizations = [OrgId] });
+            var command = new UpdateMemberDynamicPropertiesCommand { MemberId = OtherContactId };
+
+            // Act
+            var authContext = await HandleAsync(command, OrgClaim(OrgId), OrgEditClaim());
+
+            // Assert
+            Assert.False(authContext.HasSucceeded);
+        }
+
+        [Fact]
+        public async Task UpdateMemberDynamicProperties_Anonymous_Fails()
+        {
+            // Arrange
+            var command = new UpdateMemberDynamicPropertiesCommand { MemberId = ContactId };
+            var authContext = new AuthorizationHandlerContext([new ProfileAuthorizationRequirement()], new ClaimsPrincipal(new ClaimsIdentity()), command);
+
+            // Act
+            await CreateHandler().HandleAsync(authContext);
+
+            // Assert
+            Assert.False(authContext.HasSucceeded);
+        }
+
+        [Fact]
+        public async Task Administrator_AnyResource_SucceedsWithoutLoadingTheCaller()
+        {
+            // Act: an administrator passes before any branch, whatever the resource
+            var authContext = await HandleAsync(new object(), new Claim(ClaimTypes.Role, PlatformConstants.Security.SystemRoles.Administrator));
+
+            // Assert
+            Assert.True(authContext.HasSucceeded);
+            _userManagerMock.Verify(x => x.FindByIdAsync(It.IsAny<string>()), Times.Never);
+        }
+
         private static Claim OrgClaim(string organizationId) =>
             new(CustomerModule.Core.ModuleConstants.Security.Claims.OrganizationId, organizationId);
 
@@ -393,18 +327,6 @@ namespace VirtoCommerce.ProfileExperienceApiModule.Tests.Authorization
                 .ReturnsAsync(contact);
         }
 
-        private void SetupOtherUserInOrganization()
-        {
-            _memberServiceMock
-                .Setup(x => x.GetByIdAsync(OtherUserId, MemberResponseGroup.Default.ToString()))
-                .ReturnsAsync((Member)null);
-            _userManagerMock
-                .Setup(x => x.FindByIdAsync(OtherUserId))
-                .ReturnsAsync(new ApplicationUser { Id = OtherUserId, MemberId = OtherContactId });
-            _memberServiceMock
-                .Setup(x => x.GetByIdAsync(OtherContactId, MemberResponseGroup.Default.ToString()))
-                .ReturnsAsync(new Contact { Id = OtherContactId, Organizations = [OrgId] });
-        }
 
         private void SetupCurrentContact(Contact contact)
         {

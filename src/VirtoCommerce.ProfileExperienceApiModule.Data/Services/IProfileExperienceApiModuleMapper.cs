@@ -10,11 +10,7 @@ public interface IProfileExperienceApiModuleMapper
 
     TaxModule.Core.Model.Address ToTaxAddress(Address source);
 
-    Organization ToOrganization(CreateOrganizationCommand source);
-
     Organization ToOrganization(RegisteredOrganization source);
-
-    Contact ToContact(CreateContactCommand source);
 
     Contact ToContact(RegisteredContact source);
 

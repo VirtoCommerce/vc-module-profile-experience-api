@@ -41,8 +41,8 @@ namespace VirtoCommerce.ProfileExperienceApiModule.Data.Authorization
         {
             var result = context.User.IsInRole(PlatformConstants.Security.SystemRoles.Administrator);
 
-            // Administrators can do anything except creating any users
-            if (result && context.Resource is not CreateUserCommand)
+            // Administrators can do anything
+            if (result)
             {
                 context.Succeed(requirement);
                 return;
@@ -63,50 +63,15 @@ namespace VirtoCommerce.ProfileExperienceApiModule.Data.Authorization
                     result = currentContact.Id == contactAggregate.Contact.Id;
                     result = result || await IsInOrganizationAsync(currentContact, currentOrganizationId, contactAggregate.Contact.Id, userManager);
                     break;
-                case ApplicationUser applicationUser:
-                    result = currentUserId == applicationUser.Id;
-                    result = result || await IsInOrganizationAsync(currentContact, currentOrganizationId, applicationUser.Id, userManager);
-                    break;
                 case OrganizationAggregate organizationAggregate when currentContact != null:
                     result = await HasActiveAccessToOrganizationAsync(currentContact, currentUserId, organizationAggregate.Organization.Id);
                     break;
                 case VendorAggregate:
                     result = true;
                     break;
-                case Role:
-                    //Can be checked only with platform permission
-                    result = true;
-                    break;
-                case CreateContactCommand:
-                    //Anonymous user can create contact (self-registration). Organizations and groups are always stripped by the handler.
-                    result = true;
-                    break;
-                case CreateOrganizationCommand:
-                    //New user can create organization on b2b-theme (company registration)
-                    result = true;
-                    break;
-                case CreateUserCommand createUserCommand:
-                    //Anonymous user can create customer users only (self-registration). Security fields are always stripped by the handler.
-                    result = !createUserCommand.ApplicationUser.IsAdministrator && createUserCommand.ApplicationUser.UserType.EqualsIgnoreCase("Customer");
-                    break;
                 case SendVerifyEmailCommand:
                     //Anonymous user request verification email
                     result = true;
-                    break;
-                case DeleteContactCommand deleteContactCommand when currentContact != null:
-                    result = await IsInOrganizationAsync(currentContact, currentOrganizationId, deleteContactCommand.ContactId, userManager);
-                    break;
-                case DeleteUserCommand deleteUserCommand when currentContact != null:
-                    var allowDelete = true;
-                    foreach (var userName in deleteUserCommand.UserNames)
-                    {
-                        if (allowDelete)
-                        {
-                            var user = await userManager.FindByNameAsync(userName);
-                            allowDelete = await IsInOrganizationAsync(currentContact, currentOrganizationId, user?.MemberId, userManager);
-                        }
-                    }
-                    result = allowDelete;
                     break;
                 case CurrentCustomerAddressesQuery when currentMember != null:
                 case CurrentOrganizationAddressesQuery when currentMember != null:
@@ -128,16 +93,9 @@ namespace VirtoCommerce.ProfileExperienceApiModule.Data.Authorization
                         && updateOrganizationCommand.Id.EqualsIgnoreCase(currentOrganizationId)
                         && currentContact.Organizations.Any(x => x.EqualsIgnoreCase(currentOrganizationId));
                     break;
-                case UpdateMemberDynamicPropertiesCommand:
-                    //Can be checked only with platform permission
-                    result = true;
-                    break;
-                case UpdateRoleCommand:
-                    //Can be checked only with platform permission
-                    result = true;
-                    break;
-                case UpdateUserCommand updateUserCommand:
-                    result = !string.IsNullOrEmpty(currentUserId) && updateUserCommand.ApplicationUser?.Id == currentUserId;
+                case UpdateMemberDynamicPropertiesCommand updateMemberDynamicPropertiesCommand:
+                    // A customer changes dynamic properties of their own member only (VCST-7252)
+                    result = currentMember != null && updateMemberDynamicPropertiesCommand.MemberId == currentMember.Id;
                     break;
                 case UpdatePersonalDataCommand updatePersonalDataCommand:
                     updatePersonalDataCommand.UserId = currentUserId;

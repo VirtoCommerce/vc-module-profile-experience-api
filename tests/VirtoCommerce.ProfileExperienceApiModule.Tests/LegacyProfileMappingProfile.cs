@@ -18,20 +18,6 @@ public class LegacyProfileMappingProfile : Profile
 
         CreateMap<Address, TaxModule.Core.Model.Address>();
 
-        CreateMap<CreateOrganizationCommand, Organization>()
-            .ConvertUsing((command, organization, context) =>
-            {
-                organization = AbstractTypeFactory<Organization>.TryCreateInstance();
-                organization.Name = command.Name;
-                organization.Addresses = command.Addresses;
-
-                return organization;
-            });
-
-        CreateMap<CreateContactCommand, Contact>()
-            .ForMember(x => x.Id, opt => opt.Ignore())
-            .ForMember(x => x.DynamicProperties, opt => opt.Ignore());
-
         CreateMap<UpdateContactCommand, Contact>()
             .ForMember(x => x.DynamicProperties, opt => opt.Ignore())
             .ForMember(x => x.Addresses, opt => opt.Condition(x => x.Addresses != null))

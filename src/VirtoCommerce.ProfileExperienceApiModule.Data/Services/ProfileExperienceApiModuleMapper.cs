@@ -71,21 +71,6 @@ public class ProfileExperienceApiModuleMapper : IProfileExperienceApiModuleMappe
         return result;
     }
 
-    public virtual Organization ToOrganization(CreateOrganizationCommand source)
-    {
-        if (source == null)
-        {
-            return null;
-        }
-
-        var result = AbstractTypeFactory<Organization>.TryCreateInstance();
-
-        result.Name = source.Name;
-        result.Addresses = source.Addresses;
-
-        return result;
-    }
-
     public virtual Organization ToOrganization(RegisteredOrganization source)
     {
         if (source == null)
@@ -104,36 +89,6 @@ public class ProfileExperienceApiModuleMapper : IProfileExperienceApiModuleMappe
         {
             result.Addresses.Add(source.Address);
         }
-
-        return result;
-    }
-
-    public virtual Contact ToContact(CreateContactCommand source)
-    {
-        if (source == null)
-        {
-            return null;
-        }
-
-        var result = AbstractTypeFactory<Contact>.TryCreateInstance();
-
-        result.Name = source.Name;
-        result.MemberType = source.MemberType;
-        result.PhotoUrl = source.PhotoUrl;
-        result.TimeZone = source.TimeZone;
-        result.DefaultLanguage = source.DefaultLanguage;
-        result.CurrencyCode = source.CurrencyCode;
-        result.LastName = source.LastName;
-        result.MiddleName = source.MiddleName;
-        result.FirstName = source.FirstName;
-        result.FullName = source.FullName;
-        result.Salutation = source.Salutation;
-        result.About = source.About;
-        result.Addresses = source.Addresses;
-        result.Phones = source.Phones;
-        result.Emails = source.Emails;
-        result.Groups = source.Groups;
-        result.Organizations = source.Organizations;
 
         return result;
     }

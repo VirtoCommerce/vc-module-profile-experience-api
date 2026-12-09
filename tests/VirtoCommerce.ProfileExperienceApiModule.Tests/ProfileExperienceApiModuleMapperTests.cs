@@ -25,9 +25,7 @@ public class ProfileExperienceApiModuleMapperTests
     [Theory]
     [InlineData(nameof(IProfileExperienceApiModuleMapper.ToCustomer))]
     [InlineData(nameof(IProfileExperienceApiModuleMapper.ToTaxAddress))]
-    [InlineData("ToOrganization_CreateOrganizationCommand")]
     [InlineData("ToOrganization_RegisteredOrganization")]
-    [InlineData("ToContact_CreateContactCommand")]
     [InlineData("ToContact_RegisteredContact")]
     public void ToXxx_NullSource_ReturnsNull(string methodKey)
     {
@@ -35,9 +33,7 @@ public class ProfileExperienceApiModuleMapperTests
         {
             nameof(IProfileExperienceApiModuleMapper.ToCustomer) => _mapper.ToCustomer(null),
             nameof(IProfileExperienceApiModuleMapper.ToTaxAddress) => _mapper.ToTaxAddress(null),
-            "ToOrganization_CreateOrganizationCommand" => _mapper.ToOrganization((CreateOrganizationCommand)null),
             "ToOrganization_RegisteredOrganization" => _mapper.ToOrganization((RegisteredOrganization)null),
-            "ToContact_CreateContactCommand" => _mapper.ToContact((CreateContactCommand)null),
             "ToContact_RegisteredContact" => _mapper.ToContact((RegisteredContact)null),
             _ => throw new ArgumentOutOfRangeException(nameof(methodKey)),
         };
@@ -63,55 +59,6 @@ public class ProfileExperienceApiModuleMapperTests
         _mapper.MapTo(null, target);
 
         target.Name.Should().Be("unchanged");
-    }
-
-    [Fact]
-    public void ToOrganization_CreateOrganizationCommand_CopiesNameAndAddresses_IgnoresDynamicProperties()
-    {
-        var source = new CreateOrganizationCommand
-        {
-            Name = "Acme",
-            Addresses = [new Address { City = "Seattle" }],
-            DynamicProperties = [new DynamicPropertyValue { PropertyName = "prop" }],
-        };
-
-        var result = _mapper.ToOrganization(source);
-
-        result.Name.Should().Be("Acme");
-        result.Addresses.Should().BeSameAs(source.Addresses);
-        result.DynamicProperties.Should().BeNull();
-    }
-
-    [Fact]
-    public void ToContact_CreateContactCommand_CopiesFields_IgnoresIdAndDynamicProperties()
-    {
-        var source = new CreateContactCommand
-        {
-            Id = "should-be-ignored",
-            Name = "Contact 1",
-            FirstName = "John",
-            LastName = "Doe",
-            Addresses = [new Address { City = "Seattle" }],
-            Phones = ["123"],
-            Emails = ["john@example.com"],
-            Groups = ["vip"],
-            Organizations = ["org-1"],
-            DynamicProperties = [new DynamicPropertyValue { PropertyName = "prop" }],
-        };
-
-        var result = _mapper.ToContact(source);
-
-        result.Name.Should().Be("Contact 1");
-        result.FirstName.Should().Be("John");
-        result.LastName.Should().Be("Doe");
-        result.Addresses.Should().BeSameAs(source.Addresses);
-        result.Phones.Should().BeSameAs(source.Phones);
-        result.Emails.Should().BeSameAs(source.Emails);
-        result.Groups.Should().BeSameAs(source.Groups);
-        result.Organizations.Should().BeSameAs(source.Organizations);
-
-        result.Id.Should().BeNull();
-        result.DynamicProperties.Should().BeNull();
     }
 
     [Fact]
@@ -284,21 +231,6 @@ public class ProfileExperienceApiModuleMapperTests
     }
 
     [Fact]
-    public void ToOrganization_CreateOrganizationCommand_ProducesSameResultAsLegacyAutoMapperConventionMap()
-    {
-        var source = new CreateOrganizationCommand
-        {
-            Name = "Acme",
-            Addresses = [new Address { City = "Seattle" }],
-        };
-
-        var expected = _legacyMapper.Map<Organization>(source);
-        var actual = _mapper.ToOrganization(source);
-
-        actual.Should().BeEquivalentTo(expected);
-    }
-
-    [Fact]
     public void ToOrganization_RegisteredOrganization_ProducesSameResultAsLegacyAutoMapperConventionMap()
     {
         var source = new RegisteredOrganization
@@ -312,36 +244,6 @@ public class ProfileExperienceApiModuleMapperTests
 
         var expected = _legacyMapper.Map<Organization>(source);
         var actual = _mapper.ToOrganization(source);
-
-        actual.Should().BeEquivalentTo(expected);
-    }
-
-    [Fact]
-    public void ToContact_CreateContactCommand_ProducesSameResultAsLegacyAutoMapperConventionMap()
-    {
-        var source = new CreateContactCommand
-        {
-            Id = "should-be-ignored",
-            Name = "Contact 1",
-            FirstName = "John",
-            LastName = "Doe",
-            MiddleName = "M",
-            FullName = "John M Doe",
-            Salutation = "Mr",
-            About = "bio",
-            PhotoUrl = "http://example.com/photo.png",
-            TimeZone = "UTC",
-            DefaultLanguage = "en-US",
-            CurrencyCode = "USD",
-            Addresses = [new Address { City = "Seattle" }],
-            Phones = ["123"],
-            Emails = ["john@example.com"],
-            Groups = ["vip"],
-            Organizations = ["org-1"],
-        };
-
-        var expected = _legacyMapper.Map<Contact>(source);
-        var actual = _mapper.ToContact(source);
 
         actual.Should().BeEquivalentTo(expected);
     }
