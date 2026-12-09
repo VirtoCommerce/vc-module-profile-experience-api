@@ -32,8 +32,6 @@ using VirtoCommerce.Xapi.Core.Extensions;
 using VirtoCommerce.Xapi.Core.Helpers;
 using VirtoCommerce.Xapi.Core.Infrastructure;
 using VirtoCommerce.Xapi.Core.Security.Authorization;
-using CustomerPermissions = VirtoCommerce.CustomerModule.Core.ModuleConstants.Security.Permissions;
-using PlatformPermissions = VirtoCommerce.Platform.Core.PlatformConstants.Security.Permissions;
 using ProfilePermissions = VirtoCommerce.ProfileExperienceApiModule.Data.ModuleConstants.Security.Permissions;
 
 namespace VirtoCommerce.ProfileExperienceApiModule.Data.Schemas
@@ -52,7 +50,6 @@ namespace VirtoCommerce.ProfileExperienceApiModule.Data.Schemas
 
         private readonly IAuthorizationService _authorizationService;
         private readonly Func<SignInManager<ApplicationUser>> _signInManagerFactory;
-        private readonly IMemberAggregateFactory _factory;
         private readonly ILogger<ProfileSchema> _logger;
 
         public ProfileSchema(
@@ -63,7 +60,6 @@ namespace VirtoCommerce.ProfileExperienceApiModule.Data.Schemas
         {
             _authorizationService = authorizationService;
             _signInManagerFactory = signInManagerFactory;
-            _factory = factory;
             _logger = logger;
         }
 

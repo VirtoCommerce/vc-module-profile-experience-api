@@ -623,18 +623,6 @@ namespace VirtoCommerce.ProfileExperienceApiModule.Tests.Authorization
                 .ReturnsAsync(contact);
         }
 
-        private void SetupOtherUserInOrganization()
-        {
-            _memberServiceMock
-                .Setup(x => x.GetByIdAsync(OtherUserId, MemberResponseGroup.Default.ToString()))
-                .ReturnsAsync((Member)null);
-            _userManagerMock
-                .Setup(x => x.FindByIdAsync(OtherUserId))
-                .ReturnsAsync(new ApplicationUser { Id = OtherUserId, MemberId = OtherContactId });
-            _memberServiceMock
-                .Setup(x => x.GetByIdAsync(OtherContactId, MemberResponseGroup.Default.ToString()))
-                .ReturnsAsync(new Contact { Id = OtherContactId, Organizations = [OrgId] });
-        }
 
         private void SetupCurrentContact(Contact contact)
         {
@@ -684,6 +672,17 @@ namespace VirtoCommerce.ProfileExperienceApiModule.Tests.Authorization
                 {
                     Results = [new OrganizationMembership { UserId = OtherUserId, OrganizationId = OrgId, Status = status, IsLocked = isLocked }],
                 });
+        }
+
+        [Fact]
+        public async Task Administrator_AnyResource_SucceedsWithoutLoadingTheCaller()
+        {
+            // Act: an administrator passes before any branch, whatever the resource
+            var authContext = await HandleAsync(new object(), new Claim(ClaimTypes.Role, PlatformConstants.Security.SystemRoles.Administrator));
+
+            // Assert
+            Assert.True(authContext.HasSucceeded);
+            _userManagerMock.Verify(x => x.FindByIdAsync(It.IsAny<string>()), Times.Never);
         }
 
         private static ContactAggregate BuildContactResource(string contactId) =>

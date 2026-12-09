@@ -115,7 +115,7 @@ The error looks like this:
 }
 ```
 
-The fields run no code: the commands, queries and handlers behind them are removed. Only their GraphQL input types remain, so that the schema does not change; they are marked `[Obsolete]` with the `VC0016` diagnostic ID and will be removed with the fields.
+The fields run no code: the commands, queries and handlers that only they used are removed. `GetUserQuery`, `SearchOrganizationsQuery` and `SearchContactsQuery` stay, because `me`, `pageContext` and the nested `Contact.organizations` and `Organization.contacts` use them. The GraphQL input types of the fields remain so that the schema does not change; they, and the input types nested only in them, are marked `[Obsolete]` with the `VC0016` diagnostic ID and will be removed with the fields.
 
 ## Queryable Objects
 This **Profile type schema** represents queryable objects for X-Profile:
