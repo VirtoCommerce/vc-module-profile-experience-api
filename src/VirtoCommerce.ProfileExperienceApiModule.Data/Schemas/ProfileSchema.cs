@@ -49,8 +49,6 @@ namespace VirtoCommerce.ProfileExperienceApiModule.Data.Schemas
 
         private const string SecurityRestApiHint = "Use the platform security REST API (/api/platform/security) instead.";
         private const string CustomerRestApiHint = "Use the platform customer REST API (/api/members, /api/contacts, /api/organizations) instead.";
-        private const string SecurityFieldDeprecationReason = "Not supported. " + SecurityRestApiHint + " This field will be removed in a future version.";
-        private const string CustomerFieldDeprecationReason = "Not supported. " + CustomerRestApiHint + " This field will be removed in a future version.";
 
         private readonly IAuthorizationService _authorizationService;
         private readonly Func<SignInManager<ApplicationUser>> _signInManagerFactory;
@@ -127,45 +125,6 @@ namespace VirtoCommerce.ProfileExperienceApiModule.Data.Schemas
 
             schema.AddMemberQuery<VendorAggregate, VendorType, GetVendorByIdQuery>(
                 "vendor", (context, aggregate) => CheckAuthAsync(context, aggregate));
-
-            var organizationsConnectionBuilder = GraphTypeExtensionHelper
-                .CreateConnection<OrganizationType, object>("organizations")
-                .Argument<StringGraphType>("searchPhrase", "This parameter applies a filter to the query results")
-                .Argument<StringGraphType>("sort", "The sort expression")
-                .PageSize(20);
-
-            organizationsConnectionBuilder.ResolveAsync(context => throw NotSupportedFieldError(context, CustomerRestApiHint));
-            organizationsConnectionBuilder.FieldType.DeprecationReason = CustomerFieldDeprecationReason;
-
-            schema.Query.AddField(organizationsConnectionBuilder.FieldType);
-
-            var contactsConnectionBuilder = GraphTypeExtensionHelper
-                .CreateConnection<ContactType, object>("contacts")
-                .Argument<StringGraphType>("searchPhrase", "This parameter applies a filter to the query results")
-                .Argument<StringGraphType>("sort", "The sort expression")
-                .PageSize(20);
-
-            contactsConnectionBuilder.ResolveAsync(context => throw NotSupportedFieldError(context, CustomerRestApiHint));
-            contactsConnectionBuilder.FieldType.DeprecationReason = CustomerFieldDeprecationReason;
-
-            schema.Query.AddField(contactsConnectionBuilder.FieldType);
-
-#pragma warning disable S125 // Sections of code should not be commented out
-            /*                         
-               query {
-                     checkUsernameUniqueness(username: "testUser")
-               }                         
-            */
-#pragma warning restore S125 // Sections of code should not be commented out
-
-            _ = schema.Query.AddField(new FieldType
-            {
-                Name = "checkUsernameUniqueness",
-                Arguments = new QueryArguments(new QueryArgument<NonNullGraphType<StringGraphType>> { Name = "username" }),
-                Type = GraphTypeExtensionHelper.GetActualType<BooleanGraphType>(),
-                DeprecationReason = SecurityFieldDeprecationReason,
-                Resolver = new FuncFieldResolver<object>(context => throw NotSupportedFieldError(context, SecurityRestApiHint)),
-            });
 
 #pragma warning disable S125 // Sections of code should not be commented out
             /*                         
@@ -304,15 +263,6 @@ namespace VirtoCommerce.ProfileExperienceApiModule.Data.Schemas
                             })
                             .FieldType);
 
-            _ = schema.Mutation.AddField(FieldBuilder<OrganizationAggregate, OrganizationAggregate>
-                            .Create("createOrganization", GraphTypeExtensionHelper.GetActualType<OrganizationType>())
-#pragma warning disable VC0016 // Type or member is obsolete
-                            .Argument(GraphTypeExtensionHelper.GetActualComplexType<NonNullGraphType<InputCreateOrganizationType>>(), _commandName)
-#pragma warning restore VC0016 // Type or member is obsolete
-                            .DeprecationReason(CustomerFieldDeprecationReason)
-                            .Resolve(context => throw NotSupportedFieldError(context, CustomerRestApiHint))
-                            .FieldType);
-
             _ = schema.Mutation.AddField(FieldBuilder<object, MemberAggregateRootBase>
                             .Create("removeMemberFromOrganization", GraphTypeExtensionHelper.GetActualType<ContactType>())
                             .Argument(GraphTypeExtensionHelper.GetActualComplexType<NonNullGraphType<InputRemoveMemberFromOrganizationType>>(), _commandName)
@@ -337,15 +287,6 @@ namespace VirtoCommerce.ProfileExperienceApiModule.Data.Schemas
                             .FieldType);
 
             _ = schema.Mutation.AddField(FieldBuilder<ContactAggregate, ContactAggregate>
-                            .Create("createContact", GraphTypeExtensionHelper.GetActualType<ContactType>())
-#pragma warning disable VC0016 // Type or member is obsolete
-                            .Argument(GraphTypeExtensionHelper.GetActualComplexType<NonNullGraphType<InputCreateContactType>>(), _commandName)
-#pragma warning restore VC0016 // Type or member is obsolete
-                            .DeprecationReason(CustomerFieldDeprecationReason)
-                            .Resolve(context => throw NotSupportedFieldError(context, CustomerRestApiHint))
-                            .FieldType);
-
-            _ = schema.Mutation.AddField(FieldBuilder<ContactAggregate, ContactAggregate>
                             .Create("updateContact", GraphTypeExtensionHelper.GetActualType<ContactType>())
                             .Argument(GraphTypeExtensionHelper.GetActualComplexType<NonNullGraphType<InputUpdateContactType>>(), _commandName)
                             .ResolveAsync(async context =>
@@ -360,15 +301,6 @@ namespace VirtoCommerce.ProfileExperienceApiModule.Data.Schemas
                             })
                             .FieldType);
 
-            _ = schema.Mutation.AddField(FieldBuilder<ContactAggregate, bool>
-                            .Create("deleteContact", typeof(BooleanGraphType))
-#pragma warning disable VC0016 // Type or member is obsolete
-                            .Argument(GraphTypeExtensionHelper.GetActualComplexType<NonNullGraphType<InputDeleteContactType>>(), _commandName)
-#pragma warning restore VC0016 // Type or member is obsolete
-                            .DeprecationReason(CustomerFieldDeprecationReason)
-                            .Resolve(context => throw NotSupportedFieldError(context, CustomerRestApiHint))
-                            .FieldType);
-
             _ = schema.Mutation.AddField(FieldBuilder<object, IdentityResult>
                           .Create("updatePersonalData", GraphTypeExtensionHelper.GetActualType<IdentityResultType>())
                           .Argument(GraphTypeExtensionHelper.GetActualComplexType<NonNullGraphType<InputUpdatePersonalDataType>>(), _commandName)
@@ -380,15 +312,6 @@ namespace VirtoCommerce.ProfileExperienceApiModule.Data.Schemas
                               return await SendCommandAsync(context, command);
                           })
                           .FieldType);
-
-            _ = schema.Mutation.AddField(FieldBuilder<object, IMemberAggregateRoot>
-                        .Create("updateMemberDynamicProperties", GraphTypeExtensionHelper.GetActualType<MemberType>())
-#pragma warning disable VC0016 // Type or member is obsolete
-                        .Argument(GraphTypeExtensionHelper.GetActualComplexType<NonNullGraphType<InputUpdateMemberDynamicPropertiesType>>(), _commandName)
-#pragma warning restore VC0016 // Type or member is obsolete
-                        .DeprecationReason(CustomerFieldDeprecationReason)
-                        .Resolve(context => throw NotSupportedFieldError(context, CustomerRestApiHint))
-                        .FieldType);
 
             _ = schema.Mutation.AddField(FieldBuilder<object, bool>
                         .Create("sendVerifyEmail", typeof(BooleanGraphType))
@@ -474,57 +397,6 @@ namespace VirtoCommerce.ProfileExperienceApiModule.Data.Schemas
                         .FieldType);
 
             // Security API fields
-
-            #region user query
-
-#pragma warning disable S125 // Sections of code should not be commented out
-            /*
-                            {
-                                user(id: "1eb2fa8ac6574541afdb525833dadb46"){
-                                userName isAdministrator roles { name } userType memberId storeId
-                                }
-                            }
-                         */
-#pragma warning restore S125 // Sections of code should not be commented out
-
-            #endregion
-            _ = schema.Query.AddField(new FieldType
-            {
-                Name = "user",
-                Arguments = new QueryArguments(
-                    new QueryArgument<StringGraphType> { Name = "id" },
-                    new QueryArgument<StringGraphType> { Name = "userName" },
-                    new QueryArgument<StringGraphType> { Name = "email" },
-                    new QueryArgument<StringGraphType> { Name = "loginProvider" },
-                    new QueryArgument<StringGraphType> { Name = "providerKey" }),
-                Type = GraphTypeExtensionHelper.GetActualType<UserType>(),
-                DeprecationReason = SecurityFieldDeprecationReason,
-                Resolver = new FuncFieldResolver<object>(context => throw NotSupportedFieldError(context, SecurityRestApiHint)),
-            });
-
-            #region role query
-
-#pragma warning disable S125 // Sections of code should not be commented out
-            /*
-                         {
-                          getRole(roleName: "Use api"){
-                           permissions
-                          }
-                        }
-                         */
-#pragma warning restore S125 // Sections of code should not be commented out
-
-            #endregion
-            _ = schema.Query.AddField(new FieldType
-            {
-                Name = "role",
-                Arguments = new QueryArguments(
-                    new QueryArgument<NonNullGraphType<StringGraphType>> { Name = "roleName" }
-                ),
-                Type = GraphTypeExtensionHelper.GetActualType<RoleType>(),
-                DeprecationReason = SecurityFieldDeprecationReason,
-                Resolver = new FuncFieldResolver<object>(context => throw NotSupportedFieldError(context, SecurityRestApiHint)),
-            });
 
             #region invite user
 
@@ -646,63 +518,6 @@ namespace VirtoCommerce.ProfileExperienceApiModule.Data.Schemas
                         })
                         .FieldType);
 
-            #region create user
-
-#pragma warning disable S125 // Sections of code should not be commented out
-            /*
-            mutation ($command: InputCreateUserType!){
-                createUser(command: $command){ succeeded errors { code }}
-            }
-            Query variables:
-            {
-                "command": {
-                "createdBy": "eXp1", "email": "eXp1@mail.com", "password":"eXp1@mail.com", "userName": "eXp1@mail.com", "userType": "Customer"
-                }
-            }
-             */
-#pragma warning restore S125 // Sections of code should not be commented out
-
-            #endregion
-            _ = schema.Mutation.AddField(FieldBuilder<object, IdentityResult>
-                        .Create("createUser", GraphTypeExtensionHelper.GetActualType<IdentityResultType>())
-#pragma warning disable VC0016 // Type or member is obsolete
-                        .Argument(GraphTypeExtensionHelper.GetActualComplexType<NonNullGraphType<InputCreateUserType>>(), _commandName)
-#pragma warning restore VC0016 // Type or member is obsolete
-                        .DeprecationReason(SecurityFieldDeprecationReason)
-                        .Resolve(context => throw NotSupportedFieldError(context, SecurityRestApiHint))
-                        .FieldType);
-
-            #region update user
-
-#pragma warning disable S125 // Sections of code should not be commented out
-            /*
-                         mutation ($command: InputUpdateUserType!){
-                          updateUser(command: $command){ succeeded errors { description } }
-                        }
-                        Query variables:
-                        {
-                         "command":{
-                          "securityStamp": ...,
-                          "userType": "Customer",
-                          "roles": [],
-                          "id": "b5d28a83-c296-4212-b89e-046fca3866be",
-                          "userName": "_loGIN999",
-                          "email": "_loGIN999@gmail.com"
-                            }
-                        }
-                         */
-#pragma warning restore S125 // Sections of code should not be commented out
-
-            #endregion
-            _ = schema.Mutation.AddField(FieldBuilder<object, IdentityResult>
-                        .Create("updateUser", GraphTypeExtensionHelper.GetActualType<IdentityResultType>())
-#pragma warning disable VC0016 // Type or member is obsolete
-                        .Argument(GraphTypeExtensionHelper.GetActualComplexType<NonNullGraphType<InputUpdateUserType>>(), _commandName)
-#pragma warning restore VC0016 // Type or member is obsolete
-                        .DeprecationReason(SecurityFieldDeprecationReason)
-                        .Resolve(context => throw NotSupportedFieldError(context, SecurityRestApiHint))
-                        .FieldType);
-
             _ = schema.Mutation.AddField(FieldBuilder<object, IdentityResultResponse>
                         .Create("changeOrganizationContactRole", GraphTypeExtensionHelper.GetActualType<CustomIdentityResultType>())
                         .Argument(GraphTypeExtensionHelper.GetActualComplexType<NonNullGraphType<InputChangeOrganizationContactRoleType>>(), _commandName)
@@ -716,59 +531,84 @@ namespace VirtoCommerce.ProfileExperienceApiModule.Data.Schemas
                         })
             .FieldType);
 
-            #region delete user
+            AddNotSupportedFields(schema);
+        }
 
-#pragma warning disable S125 // Sections of code should not be commented out
-            /*
-             mutation ($command: InputDeleteUserType!){
-              deleteUser(command: $command){ succeeded errors { description } }
-            }
-            Query variables:
+        /// <summary>
+        /// Adds the fields that no customer scenario uses. They keep their names, arguments and types so that existing
+        /// clients still validate, are deprecated, and run no code: their resolver throws the
+        /// <see cref="NotSupportedErrorCode"/> error before anything else. They will be removed in a future version.
+        /// </summary>
+        private static void AddNotSupportedFields(ISchema schema)
+        {
+            schema.Query.AddField(NotSupported(new FieldType
             {
-              "command": {
-                "userNames": ["admin",  "eXp1@mail.com"]
-              }
-            }
-             */
-#pragma warning restore S125 // Sections of code should not be commented out
+                Name = "user",
+                Type = GraphTypeExtensionHelper.GetActualType<UserType>(),
+                Arguments = new QueryArguments(
+                    new QueryArgument<StringGraphType> { Name = "id" },
+                    new QueryArgument<StringGraphType> { Name = "userName" },
+                    new QueryArgument<StringGraphType> { Name = "email" },
+                    new QueryArgument<StringGraphType> { Name = "loginProvider" },
+                    new QueryArgument<StringGraphType> { Name = "providerKey" }),
+            }, SecurityRestApiHint));
 
-            #endregion
-            _ = schema.Mutation.AddField(FieldBuilder<object, IdentityResult>
-                        .Create("deleteUsers", GraphTypeExtensionHelper.GetActualType<IdentityResultType>())
-#pragma warning disable VC0016 // Type or member is obsolete
-                        .Argument(GraphTypeExtensionHelper.GetActualComplexType<NonNullGraphType<InputDeleteUserType>>(), _commandName)
-#pragma warning restore VC0016 // Type or member is obsolete
-                        .DeprecationReason(SecurityFieldDeprecationReason)
-                        .Resolve(context => throw NotSupportedFieldError(context, SecurityRestApiHint))
-                        .FieldType);
+            schema.Query.AddField(NotSupported(new FieldType
+            {
+                Name = "role",
+                Type = GraphTypeExtensionHelper.GetActualType<RoleType>(),
+                Arguments = new QueryArguments(new QueryArgument<NonNullGraphType<StringGraphType>> { Name = "roleName" }),
+            }, SecurityRestApiHint));
 
-            #region update role query
+            schema.Query.AddField(NotSupported(new FieldType
+            {
+                Name = "checkUsernameUniqueness",
+                Type = GraphTypeExtensionHelper.GetActualType<BooleanGraphType>(),
+                Arguments = new QueryArguments(new QueryArgument<NonNullGraphType<StringGraphType>> { Name = "username" }),
+            }, SecurityRestApiHint));
 
-#pragma warning disable S125 // Sections of code should not be commented out
-            /*
-                         mutation ($command: InputUpdateRoleType!){
-                          updateRole(command: $command){ succeeded errors { description } }
-                        }
-                        Query variables:
-                        {
-                         "command":{
-                         "id": "graphtest",  "name": "graphtest", "permissions": [
-                            { "name": "order:read", "assignedScopes": [{"scope": "{{userId}}", "type": "OnlyOrderResponsibleScope" }] }
-                          ]
-                         }
-                        }
-                         */
-#pragma warning restore S125 // Sections of code should not be commented out
+            schema.Query.AddField(NotSupported(GraphTypeExtensionHelper
+                .CreateConnection<OrganizationType, object>("organizations")
+                .Argument<StringGraphType>("searchPhrase", "This parameter applies a filter to the query results")
+                .Argument<StringGraphType>("sort", "The sort expression")
+                .PageSize(20)
+                .FieldType, CustomerRestApiHint));
 
-            #endregion
-            _ = schema.Mutation.AddField(FieldBuilder<object, IdentityResult>
-                        .Create("updateRole", GraphTypeExtensionHelper.GetActualType<IdentityResultType>())
-#pragma warning disable VC0016 // Type or member is obsolete
-                        .Argument(GraphTypeExtensionHelper.GetActualComplexType<NonNullGraphType<InputUpdateRoleType>>(), _commandName)
-#pragma warning restore VC0016 // Type or member is obsolete
-                        .DeprecationReason(SecurityFieldDeprecationReason)
-                        .Resolve(context => throw NotSupportedFieldError(context, SecurityRestApiHint))
-                        .FieldType);
+            schema.Query.AddField(NotSupported(GraphTypeExtensionHelper
+                .CreateConnection<ContactType, object>("contacts")
+                .Argument<StringGraphType>("searchPhrase", "This parameter applies a filter to the query results")
+                .Argument<StringGraphType>("sort", "The sort expression")
+                .PageSize(20)
+                .FieldType, CustomerRestApiHint));
+
+#pragma warning disable VC0016 // The input types stay in the schema until the fields are removed
+            schema.Mutation.AddField(NotSupportedMutation<InputCreateUserType>("createUser", GraphTypeExtensionHelper.GetActualType<IdentityResultType>(), SecurityRestApiHint));
+            schema.Mutation.AddField(NotSupportedMutation<InputUpdateUserType>("updateUser", GraphTypeExtensionHelper.GetActualType<IdentityResultType>(), SecurityRestApiHint));
+            schema.Mutation.AddField(NotSupportedMutation<InputDeleteUserType>("deleteUsers", GraphTypeExtensionHelper.GetActualType<IdentityResultType>(), SecurityRestApiHint));
+            schema.Mutation.AddField(NotSupportedMutation<InputUpdateRoleType>("updateRole", GraphTypeExtensionHelper.GetActualType<IdentityResultType>(), SecurityRestApiHint));
+            schema.Mutation.AddField(NotSupportedMutation<InputCreateContactType>("createContact", GraphTypeExtensionHelper.GetActualType<ContactType>(), CustomerRestApiHint));
+            schema.Mutation.AddField(NotSupportedMutation<InputCreateOrganizationType>("createOrganization", GraphTypeExtensionHelper.GetActualType<OrganizationType>(), CustomerRestApiHint));
+            schema.Mutation.AddField(NotSupportedMutation<InputDeleteContactType>("deleteContact", typeof(BooleanGraphType), CustomerRestApiHint));
+            schema.Mutation.AddField(NotSupportedMutation<InputUpdateMemberDynamicPropertiesType>("updateMemberDynamicProperties", GraphTypeExtensionHelper.GetActualType<MemberType>(), CustomerRestApiHint));
+#pragma warning restore VC0016
+        }
+
+        private static FieldType NotSupportedMutation<TInput>(string name, Type returnType, string restApiHint)
+            where TInput : IGraphType
+        {
+            return NotSupported(new FieldType
+            {
+                Name = name,
+                Type = returnType,
+                Arguments = new QueryArguments(new QueryArgument(GraphTypeExtensionHelper.GetActualComplexType<NonNullGraphType<TInput>>()) { Name = _commandName }),
+            }, restApiHint);
+        }
+
+        private static FieldType NotSupported(FieldType field, string restApiHint)
+        {
+            field.DeprecationReason = $"Not supported. {restApiHint} This field will be removed in a future version.";
+            field.Resolver = new FuncFieldResolver<object>(context => throw NotSupportedFieldError(context, restApiHint));
+            return field;
         }
 
         /// <summary>
@@ -813,7 +653,7 @@ namespace VirtoCommerce.ProfileExperienceApiModule.Data.Schemas
                 // DB-reconstructed principal; copy them so resource-based authorization can read them.
                 CopyOrganizationAndPermissionClaims(from: principal, to: userPrincipal);
 
-                if (!string.IsNullOrEmpty(permission) && PermissionRequired(user, resource))
+                if (!string.IsNullOrEmpty(permission))
                 {
                     if (user.Logins is null)
                     {
@@ -850,18 +690,6 @@ namespace VirtoCommerce.ProfileExperienceApiModule.Data.Schemas
             {
                 signInManager.UserManager.Dispose();
             }
-        }
-
-        private static bool PermissionRequired(ApplicationUser user, object resource)
-        {
-#pragma warning disable VC0016 // Type or member is obsolete
-            if (resource is UpdateMemberDynamicPropertiesCommand updateMemberDynamicPropertiesCommand)
-#pragma warning restore VC0016 // Type or member is obsolete
-            {
-                return updateMemberDynamicPropertiesCommand.MemberId != user.MemberId;
-            }
-
-            return true;
         }
 
         private static void CopyOrganizationAndPermissionClaims(ClaimsPrincipal from, ClaimsPrincipal to)

@@ -43,10 +43,8 @@ namespace VirtoCommerce.ProfileExperienceApiModule.Data.Authorization
         {
             var result = context.User.IsInRole(PlatformConstants.Security.SystemRoles.Administrator);
 
-            // Administrators can do anything except creating any users
-#pragma warning disable VC0016 // Type or member is obsolete
-            if (result && context.Resource is not CreateUserCommand)
-#pragma warning restore VC0016 // Type or member is obsolete
+            // Administrators can do anything
+            if (result)
             {
                 context.Succeed(requirement);
                 return;
@@ -67,46 +65,15 @@ namespace VirtoCommerce.ProfileExperienceApiModule.Data.Authorization
                     result = currentContact.Id == contactAggregate.Contact.Id;
                     result = result || await IsInOrganizationAsync(currentContact, currentUserId, currentOrganizationId, contactAggregate.Contact.Id, userManager);
                     break;
-                case ApplicationUser applicationUser:
-                    result = currentUserId == applicationUser.Id;
-                    result = result || await IsInOrganizationAsync(currentContact, currentUserId, currentOrganizationId, applicationUser.Id, userManager);
-                    break;
                 case OrganizationAggregate organizationAggregate when currentContact != null:
                     result = await HasActiveAccessToOrganizationAsync(currentContact, currentUserId, organizationAggregate.Organization.Id);
                     break;
                 case VendorAggregate vendorAggregate:
                     result = await CanReadVendorAsync(vendorAggregate, currentContact, currentUserId, currentOrganizationId, userManager);
                     break;
-#pragma warning disable VC0016 // Type or member is obsolete
-                case CreateUserCommand createUserCommand:
-#pragma warning restore VC0016 // Type or member is obsolete
-                    //Anonymous user can create customer users only (self-registration). Security fields are always stripped by the handler.
-                    result = !createUserCommand.ApplicationUser.IsAdministrator && createUserCommand.ApplicationUser.UserType.EqualsIgnoreCase("Customer");
-                    break;
                 case SendVerifyEmailCommand:
                     //Anonymous user request verification email
                     result = true;
-                    break;
-#pragma warning disable VC0016 // Type or member is obsolete
-                case DeleteContactCommand deleteContactCommand when currentContact != null:
-#pragma warning restore VC0016 // Type or member is obsolete
-                    // Deleting removes the contact everywhere, so it is allowed only for a contact that belongs to the current organization alone
-                    result = await IsInOrganizationAsync(currentContact, currentUserId, currentOrganizationId, deleteContactCommand.ContactId, userManager)
-                        && await BelongsOnlyToOrganizationAsync(deleteContactCommand.ContactId, currentOrganizationId, userManager);
-                    break;
-#pragma warning disable VC0016 // Type or member is obsolete
-                case DeleteUserCommand deleteUserCommand when currentContact != null:
-#pragma warning restore VC0016 // Type or member is obsolete
-                    var allowDelete = true;
-                    foreach (var userName in deleteUserCommand.UserNames)
-                    {
-                        if (allowDelete)
-                        {
-                            var user = await userManager.FindByNameAsync(userName);
-                            allowDelete = await IsInOrganizationAsync(currentContact, currentUserId, currentOrganizationId, user?.MemberId, userManager);
-                        }
-                    }
-                    result = allowDelete;
                     break;
                 case CurrentCustomerAddressesQuery when currentMember != null:
                 case CurrentOrganizationAddressesQuery when currentMember != null:
@@ -127,11 +94,6 @@ namespace VirtoCommerce.ProfileExperienceApiModule.Data.Authorization
                         && !string.IsNullOrEmpty(currentOrganizationId)
                         && updateOrganizationCommand.Id.EqualsIgnoreCase(currentOrganizationId)
                         && await HasActiveAccessToOrganizationAsync(currentContact, currentUserId, currentOrganizationId);
-                    break;
-#pragma warning disable VC0016 // Type or member is obsolete
-                case UpdateUserCommand updateUserCommand:
-#pragma warning restore VC0016 // Type or member is obsolete
-                    result = !string.IsNullOrEmpty(currentUserId) && updateUserCommand.ApplicationUser?.Id == currentUserId;
                     break;
                 case UpdatePersonalDataCommand updatePersonalDataCommand:
                     updatePersonalDataCommand.UserId = currentUserId;
@@ -332,29 +294,6 @@ namespace VirtoCommerce.ProfileExperienceApiModule.Data.Authorization
             var effectiveStatus = await GetEffectiveMembershipStatusAsync(contact, organizationId);
 
             return effectiveStatus != null && !CustomerModuleConstants.MembershipStatuses.IsBlocking(effectiveStatus);
-        }
-
-        /// <summary>
-        /// Whether the contact is an active member of no organization other than the given one.
-        /// Organizations where it was only invited, rejected the invite or was removed do not count.
-        /// </summary>
-        private async Task<bool> BelongsOnlyToOrganizationAsync(string contactId, string organizationId, UserManager<ApplicationUser> userManager)
-        {
-            if (await GetCustomerAsync(contactId, userManager) is not Contact contact)
-            {
-                return false;
-            }
-
-            foreach (var otherOrganizationId in contact.Organizations?.Where(x => !x.EqualsIgnoreCase(organizationId)) ?? [])
-            {
-                var status = await GetEffectiveMembershipStatusAsync(contact, otherOrganizationId);
-                if (status != null && !CustomerModuleConstants.MembershipStatuses.IsBlocking(status))
-                {
-                    return false;
-                }
-            }
-
-            return true;
         }
 
         /// <summary>Whether the caller is an active member of the organization and the target contact has a pending invite to it.</summary>

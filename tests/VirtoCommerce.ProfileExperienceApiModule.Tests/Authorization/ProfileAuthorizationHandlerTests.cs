@@ -15,8 +15,6 @@ using VirtoCommerce.ProfileExperienceApiModule.Data.Authorization;
 using VirtoCommerce.ProfileExperienceApiModule.Data.Commands;
 using Xunit;
 
-#pragma warning disable VC0016 // UpdateUserCommand is obsolete (VCST-7252); its authorization is still tested until it is removed
-
 namespace VirtoCommerce.ProfileExperienceApiModule.Tests.Authorization
 {
     public class ProfileAuthorizationHandlerTests
@@ -204,62 +202,6 @@ namespace VirtoCommerce.ProfileExperienceApiModule.Tests.Authorization
 
             // Assert
             Assert.False(authContext.HasSucceeded);
-        }
-
-        [Fact]
-        public async Task DeleteContact_ContactAlsoInAnotherOrganization_Fails()
-        {
-            // Arrange — deleting would remove the contact from the other organization too
-            SetupCurrentContact(new Contact { Id = ContactId, Organizations = [OrgId] });
-            SetupContact(OtherContactId, new Contact { Id = OtherContactId, Organizations = [OrgId, "org-2"] });
-
-            // Act
-            var authContext = await HandleAsync(new DeleteContactCommand(OtherContactId), OrgClaim(OrgId));
-
-            // Assert
-            Assert.False(authContext.HasSucceeded);
-        }
-
-        [Fact]
-        public async Task DeleteContact_ContactRemovedFromOtherOrganization_Succeeds()
-        {
-            // Arrange — a removed membership leaves the organization in Contact.Organizations; it does not count
-            const string otherOrg = "org-2";
-            SetupCurrentContact(new Contact { Id = ContactId, Organizations = [OrgId] });
-            SetupContact(OtherContactId, new Contact
-            {
-                Id = OtherContactId,
-                Organizations = [OrgId, otherOrg],
-                SecurityAccounts = [new ApplicationUser { Id = OtherUserId, MemberId = OtherContactId }],
-            });
-            _membershipSearchServiceMock
-                .Setup(x => x.SearchAsync(
-                    It.Is<OrganizationMembershipSearchCriteria>(c => c.UserIds != null && c.UserIds.Contains(OtherUserId) && c.OrganizationId == otherOrg),
-                    It.IsAny<bool>()))
-                .ReturnsAsync(new OrganizationMembershipSearchResult
-                {
-                    Results = [new OrganizationMembership { UserId = OtherUserId, OrganizationId = otherOrg, Status = ModuleConstants.MembershipStatuses.Deleted }],
-                });
-
-            // Act
-            var authContext = await HandleAsync(new DeleteContactCommand(OtherContactId), OrgClaim(OrgId));
-
-            // Assert
-            Assert.True(authContext.HasSucceeded);
-        }
-
-        [Fact]
-        public async Task DeleteContact_ContactOnlyInCurrentOrganization_Succeeds()
-        {
-            // Arrange
-            SetupCurrentContact(new Contact { Id = ContactId, Organizations = [OrgId] });
-            SetupContact(OtherContactId, new Contact { Id = OtherContactId, Organizations = [OrgId] });
-
-            // Act
-            var authContext = await HandleAsync(new DeleteContactCommand(OtherContactId), OrgClaim(OrgId));
-
-            // Assert
-            Assert.True(authContext.HasSucceeded);
         }
 
         [Fact]
@@ -529,135 +471,6 @@ namespace VirtoCommerce.ProfileExperienceApiModule.Tests.Authorization
             _membershipSearchServiceMock.Verify(
                 x => x.SearchAsync(It.IsAny<OrganizationMembershipSearchCriteria>(), It.IsAny<bool>()),
                 Times.Never);
-        }
-
-        [Fact]
-        public async Task UpdateUser_Self_Succeeds()
-        {
-            // Arrange
-            SetupCurrentContact(new Contact { Id = ContactId, Organizations = [OrgId] });
-            var command = new UpdateUserCommand { ApplicationUser = new ApplicationUser { Id = UserId } };
-
-            // Act
-            var authContext = await HandleAsync(command);
-
-            // Assert
-            Assert.True(authContext.HasSucceeded);
-        }
-
-        [Fact]
-        public async Task UpdateUser_SelfWithoutContact_Succeeds()
-        {
-            // Arrange
-            SetupCurrentContact(null);
-            var command = new UpdateUserCommand { ApplicationUser = new ApplicationUser { Id = UserId } };
-
-            // Act
-            var authContext = await HandleAsync(command);
-
-            // Assert
-            Assert.True(authContext.HasSucceeded);
-        }
-
-        [Fact]
-        public async Task UpdateUser_OtherUserOfSameOrganization_WithoutPermission_Fails()
-        {
-            // Arrange: before VCST-6970 any organization member could rewrite colleagues (password hash, roles, user type)
-            SetupCurrentContact(new Contact { Id = ContactId, Organizations = [OrgId] });
-            SetupOtherUserInOrganization();
-            var command = new UpdateUserCommand { ApplicationUser = new ApplicationUser { Id = OtherUserId } };
-
-            // Act
-            var authContext = await HandleAsync(command);
-
-            // Assert
-            Assert.False(authContext.HasSucceeded);
-        }
-
-        [Fact]
-        public async Task UpdateUser_OtherUserOfSameOrganization_EvenWithSecurityUpdatePermission_Fails()
-        {
-            // Arrange (VCST-6974): the storefront API updates the caller's own account only; managing other
-            // users is a back-office operation even for a caller that holds platform:security:update.
-            SetupCurrentContact(new Contact { Id = ContactId, Organizations = [OrgId] });
-            SetupOtherUserInOrganization();
-            var command = new UpdateUserCommand { ApplicationUser = new ApplicationUser { Id = OtherUserId } };
-
-            // Act
-            var authContext = await HandleAsync(command, OrgClaim(OrgId), new Claim(PlatformConstants.Security.Claims.PermissionClaimType, PlatformConstants.Security.Permissions.SecurityUpdate));
-
-            // Assert
-            Assert.False(authContext.HasSucceeded);
-        }
-
-        [Fact]
-        public async Task UpdateUser_UserIdEqualsOwnContactId_IsNotTreatedAsSelf()
-        {
-            // Arrange: the old check compared the target user id with the caller's contact id
-            SetupCurrentContact(new Contact { Id = ContactId, Organizations = [OrgId] });
-            var command = new UpdateUserCommand { ApplicationUser = new ApplicationUser { Id = ContactId } };
-
-            // Act
-            var authContext = await HandleAsync(command);
-
-            // Assert
-            Assert.False(authContext.HasSucceeded);
-        }
-
-        [Fact]
-        public async Task UpdateUser_Anonymous_Fails()
-        {
-            // Arrange
-            var command = new UpdateUserCommand { ApplicationUser = new ApplicationUser { Id = null } };
-            var handler = CreateHandler();
-            var authContext = new AuthorizationHandlerContext([new ProfileAuthorizationRequirement()], new ClaimsPrincipal(new ClaimsIdentity()), command);
-
-            // Act
-            await handler.HandleAsync(authContext);
-
-            // Assert
-            Assert.False(authContext.HasSucceeded);
-        }
-
-        [Fact]
-        public async Task UpdateUser_Administrator_Succeeds()
-        {
-            // Arrange
-            var command = new UpdateUserCommand { ApplicationUser = new ApplicationUser { Id = OtherUserId } };
-
-            // Act
-            var authContext = await HandleAsync(command, new Claim(ClaimTypes.Role, PlatformConstants.Security.SystemRoles.Administrator));
-
-            // Assert
-            Assert.True(authContext.HasSucceeded);
-        }
-
-        [Fact]
-        public async Task CreateUser_Anonymous_Succeeds()
-        {
-            // Arrange (VCST-6974): anonymous self-registration is allowed; security data is stripped by the handler
-            var command = new CreateUserCommand { ApplicationUser = new ApplicationUser { UserType = "Customer" } };
-            var authContext = new AuthorizationHandlerContext([new ProfileAuthorizationRequirement()], new ClaimsPrincipal(new ClaimsIdentity()), command);
-
-            // Act
-            await CreateHandler().HandleAsync(authContext);
-
-            // Assert
-            Assert.True(authContext.HasSucceeded);
-        }
-
-        [Fact]
-        public async Task CreateContact_Anonymous_IsDenied()
-        {
-            // Arrange: VCST-7252 turned off createContact; the handler no longer allows the command on its own
-            var command = new CreateContactCommand();
-            var authContext = new AuthorizationHandlerContext([new ProfileAuthorizationRequirement()], new ClaimsPrincipal(new ClaimsIdentity()), command);
-
-            // Act
-            await CreateHandler().HandleAsync(authContext);
-
-            // Assert
-            Assert.False(authContext.HasSucceeded);
         }
 
         [Fact]

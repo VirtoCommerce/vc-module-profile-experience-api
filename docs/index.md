@@ -115,7 +115,7 @@ The error looks like this:
 }
 ```
 
-The C# types behind these fields (their commands, queries, handlers and input types, and the `ToContact(CreateContactCommand)` and `ToOrganization(CreateOrganizationCommand)` mapper methods) are marked `[Obsolete]` with the `VC0016` diagnostic ID and will be removed with the fields.
+The fields run no code: the commands, queries and handlers behind them are removed. Only their GraphQL input types remain, so that the schema does not change; they are marked `[Obsolete]` with the `VC0016` diagnostic ID and will be removed with the fields.
 
 ## Queryable Objects
 This **Profile type schema** represents queryable objects for X-Profile:
