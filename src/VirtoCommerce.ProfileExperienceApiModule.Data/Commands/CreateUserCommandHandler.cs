@@ -11,6 +11,7 @@ using VirtoCommerce.StoreModule.Core.Services;
 
 namespace VirtoCommerce.ProfileExperienceApiModule.Data.Commands
 {
+    [Obsolete("The createUser GraphQL mutation is not supported. Use the platform security REST API (POST /api/platform/security/users/create); customers register with requestRegistration or registerByInvitation.", DiagnosticId = "VC0016", UrlFormat = "https://docs.virtocommerce.org/products/products-virto3-versions")]
     public class CreateUserCommandHandler : IRequestHandler<CreateUserCommand, IdentityResult>
     {
         private readonly IAccountService _accountService;

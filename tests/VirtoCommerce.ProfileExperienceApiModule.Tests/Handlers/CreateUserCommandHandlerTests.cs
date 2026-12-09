@@ -15,6 +15,8 @@ using VirtoCommerce.StoreModule.Core.Services;
 using Xunit;
 using StoreSettings = VirtoCommerce.StoreModule.Core.ModuleConstants.Settings.General;
 
+#pragma warning disable VC0016 // The create-member commands are obsolete (VCST-7252); they are still tested until they are removed
+
 namespace VirtoCommerce.ProfileExperienceApiModule.Tests.Handlers;
 
 public class CreateUserCommandHandlerTests

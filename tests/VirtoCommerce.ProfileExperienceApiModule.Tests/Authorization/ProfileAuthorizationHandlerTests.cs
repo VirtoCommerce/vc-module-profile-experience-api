@@ -647,9 +647,9 @@ namespace VirtoCommerce.ProfileExperienceApiModule.Tests.Authorization
         }
 
         [Fact]
-        public async Task CreateContact_Anonymous_Succeeds()
+        public async Task CreateContact_Anonymous_IsDenied()
         {
-            // Arrange
+            // Arrange: VCST-7252 turned off createContact; the handler no longer allows the command on its own
             var command = new CreateContactCommand();
             var authContext = new AuthorizationHandlerContext([new ProfileAuthorizationRequirement()], new ClaimsPrincipal(new ClaimsIdentity()), command);
 
@@ -657,7 +657,7 @@ namespace VirtoCommerce.ProfileExperienceApiModule.Tests.Authorization
             await CreateHandler().HandleAsync(authContext);
 
             // Assert
-            Assert.True(authContext.HasSucceeded);
+            Assert.False(authContext.HasSucceeded);
         }
 
         [Fact]

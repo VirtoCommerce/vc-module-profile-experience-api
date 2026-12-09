@@ -18,8 +18,8 @@ List of available queries:
 |-|-|-|-|
 |1|[organization](#organization)|`id`|Organization|
 |2|[contact](#contact)|`id`|Contact|
-|3|[role](#role)|`roleName`|Role. **Not supported** (deprecated): returns the `NOT_SUPPORTED` error, use [`GET /api/platform/security/roles/{roleName}`](#not-supported-security-fields)|
-|4|[user](#user)|`id` `userName` `email` `loginProvider` `providerKey`|User. **Not supported** (deprecated): returns the `NOT_SUPPORTED` error, use [`GET /api/platform/security/users/...`](#not-supported-security-fields); for the current user, use `me`|
+|3|[role](#role)|`roleName`|Role. **Not supported** (deprecated): returns the `NOT_SUPPORTED` error, use [`GET /api/platform/security/roles/{roleName}`](#not-supported-fields)|
+|4|[user](#user)|`id` `userName` `email` `loginProvider` `providerKey`|User. **Not supported** (deprecated): returns the `NOT_SUPPORTED` error, use [`GET /api/platform/security/users/...`](#not-supported-fields); for the current user, use `me`|
 
 ### Organization
 With this query, you can get the organization (company) by its ID:
@@ -83,21 +83,39 @@ Not supported. The query is deprecated and returns the `NOT_SUPPORTED` error. Us
 ### User
 Not supported. The query is deprecated and returns the `NOT_SUPPORTED` error. Use the `me` query for the current user, or the platform REST API `/api/platform/security/users` for other users.
 
-## Not supported security fields
-The `user` and `role` queries and the `updateUser`, `deleteUsers` and `updateRole` mutations copied the platform security REST API and are not used by the Virto Commerce Frontend. They are deprecated, kept in the schema so that existing clients still validate, and return this error for every caller, administrators included:
+## Not supported fields
+These fields are not used by any customer (Virto Commerce Frontend) scenario. They are deprecated, kept in the schema so that existing clients still validate, and return the `NOT_SUPPORTED` error for every caller, administrators included. They will be removed in a future version. Use the platform REST API instead:
+
+|Field|Platform REST API|
+|-|-|
+|`user` query|`GET /api/platform/security/users/{userName}`, `GET /api/platform/security/users/id/{id}`|
+|`role` query|`GET /api/platform/security/roles/{roleName}`|
+|`checkUsernameUniqueness` query|`GET /api/platform/security/users/{userName}`|
+|`organizations` query|`POST /api/organizations/search`|
+|`contacts` query|`POST /api/contacts/search`|
+|`createUser` mutation|`POST /api/platform/security/users/create`|
+|`updateUser` mutation|`PUT /api/platform/security/users`|
+|`deleteUsers` mutation|`DELETE /api/platform/security/users`|
+|`updateRole` mutation|`PUT /api/platform/security/roles`|
+|`createContact` mutation|`POST /api/contacts`|
+|`createOrganization` mutation|`POST /api/organizations`|
+|`deleteContact` mutation|`DELETE /api/members`|
+|`updateMemberDynamicProperties` mutation|`PUT /api/members`|
+
+The error looks like this:
 
 ```json
 {
   "errors": [
     {
-      "message": "The 'updateRole' field is not supported. Use the platform security REST API (/api/platform/security) instead.",
+      "message": "The 'createContact' field is not supported. Use the platform customer REST API (/api/members, /api/contacts, /api/organizations) instead.",
       "extensions": { "code": "NOT_SUPPORTED" }
     }
   ]
 }
 ```
 
-Use the platform security REST API (`/api/platform/security`) instead. The C# types behind these fields (`UpdateRoleCommand`, `GetRoleQuery`, `DeleteUserCommand`, `UpdateUserCommand`, their handlers and input types) are marked `[Obsolete]` with the `VC0016` diagnostic ID and will be removed in a future version.
+The C# types behind these fields (their commands, queries, handlers and input types, and the `ToContact(CreateContactCommand)` and `ToOrganization(CreateOrganizationCommand)` mapper methods) are marked `[Obsolete]` with the `VC0016` diagnostic ID and will be removed with the fields.
 
 ## Queryable Objects
 This **Profile type schema** represents queryable objects for X-Profile:
@@ -109,23 +127,25 @@ List of mutations:
 
 |#|Endpoint|Arguments|Description|
 |-|-|-|-|
-|1|[createContact](#createcontact)|`id` `name!` `memberType` `addresses` `phones` `emails` `groups` `fullName` `firstName!` `lastName!` `middleName` `salutation` `photoUrl` `timeZone` `defaultLanguage` `organizations`|Creates a contact (obsolete, use [registrationRequest](#registrationRequest))|
+|1|[createContact](#createcontact)|`id` `name!` `memberType` `addresses` `phones` `emails` `groups` `fullName` `firstName!` `lastName!` `middleName` `salutation` `photoUrl` `timeZone` `defaultLanguage` `organizations`|Creates a contact. **Not supported** (deprecated): returns the `NOT_SUPPORTED` error, use the platform customer REST API, see [Not supported fields](#not-supported-fields); customers register with [requestRegistration](#registrationRequest)|
 |2|[updateContact](#updatecontact)|`id!` `name` `memberType` `addresses` `phones` `emails` `groups` `fullName` `firstName!` `lastName!` `middleName` `salutation` `photoUrl` `timeZone` `defaultLanguage` `organizations`|Updates a contact|
-|3|[deleteContact](#deletecontact)|`contactId!`|Deletes a contact|
+|3|[deleteContact](#deletecontact)|`contactId!`|Deletes a contact. **Not supported** (deprecated): returns the `NOT_SUPPORTED` error, use the platform customer REST API, see [Not supported fields](#not-supported-fields); use `removeMemberFromOrganization` for an organization member|
 |4|[lockOrganizationContact](#lockOrganizationContact)|`userId!`|Set _Locked_ status to a specified contact|
 |5|[unlockOrganizationContact](#unlockOrganizationContact)|`userId!`|Set _Approved_ status to a specified contact|
-|6|[createUser](#createuser)|`id` `email` `createdBy` `createdDate` `isAdministrator` `lockoutEnabled` `lockoutEnd` `logins` `memberId` `password` `phoneNumber` `phoneContactConfirmed` `photoUrl` `roles` `storeId` `twoFactorEnabled` `userName` `userType`|Creates a user|
-|7|[updateUser](#updateuser)|`accessFailedCount` `email!` `id!` `isAdministrator` `lockoutEnabled` `lockoutEnd` `memberId` `phoneNumber` `phoneNumberConfirmed` `photoUrl` `roles` `storeId` `twoFactorEnabled` `userName!` `userType!` `passwordHash` `securityStamp!`|Updates a user. **Not supported** (deprecated): returns the `NOT_SUPPORTED` error, use [`PUT /api/platform/security/users`](#not-supported-security-fields); for the current user, use `updateContact` and `updatePersonalData`|
+|6|[createUser](#createuser)|`id` `email` `createdBy` `createdDate` `isAdministrator` `lockoutEnabled` `lockoutEnd` `logins` `memberId` `password` `phoneNumber` `phoneContactConfirmed` `photoUrl` `roles` `storeId` `twoFactorEnabled` `userName` `userType`|Creates a user. **Not supported** (deprecated): returns the `NOT_SUPPORTED` error, use the platform security REST API, see [Not supported fields](#not-supported-fields); customers register with [requestRegistration](#registrationRequest) or `registerByInvitation`|
+|7|[updateUser](#updateuser)|`accessFailedCount` `email!` `id!` `isAdministrator` `lockoutEnabled` `lockoutEnd` `memberId` `phoneNumber` `phoneNumberConfirmed` `photoUrl` `roles` `storeId` `twoFactorEnabled` `userName!` `userType!` `passwordHash` `securityStamp!`|Updates a user. **Not supported** (deprecated): returns the `NOT_SUPPORTED` error, use [`PUT /api/platform/security/users`](#not-supported-fields); for the current user, use `updateContact` and `updatePersonalData`|
 |8|[changeOrganizationContactRole](#changeOrganizationContactRole)|`userId! roleIds!`|Assign roles to a specified user|
-|9|[deleteUsers](#deleteusers)|`userNames!`|Delete users. **Not supported** (deprecated): returns the `NOT_SUPPORTED` error, use [`DELETE /api/platform/security/users`](#not-supported-security-fields)|
+|9|[deleteUsers](#deleteusers)|`userNames!`|Delete users. **Not supported** (deprecated): returns the `NOT_SUPPORTED` error, use [`DELETE /api/platform/security/users`](#not-supported-fields)|
 |10|[updateAddresses](#updateaddresses)|`contactId!` `addresses!`|Update an addresses|
-|11|[createOrganization](#createorganization)|`id` `name` `memberType` `addresses` `phones` `emails` `groups`|Creates an organization (obsolete, use [registrationRequest](#registrationRequest))|
+|11|[createOrganization](#createorganization)|`id` `name` `memberType` `addresses` `phones` `emails` `groups`|Creates an organization. **Not supported** (deprecated): returns the `NOT_SUPPORTED` error, use the platform customer REST API, see [Not supported fields](#not-supported-fields); companies register with [requestRegistration](#registrationRequest)|
 |12|[updateOrganization](#updateorganization)|`id!` `name` `memberType` `addresses` `phones` `emails` `groups`|Updates an organization|
-|13|[updateRole](#updaterole)|`concurrencyStamp` `id!` `name!` `description` `permissions!`|Updates a role. **Not supported** (deprecated): returns the `NOT_SUPPORTED` error, use [`PUT /api/platform/security/roles`](#not-supported-security-fields)|
+|13|[updateRole](#updaterole)|`concurrencyStamp` `id!` `name!` `description` `permissions!`|Updates a role. **Not supported** (deprecated): returns the `NOT_SUPPORTED` error, use [`PUT /api/platform/security/roles`](#not-supported-fields)|
 |14|[registrationRequest](#registrationRequest)|`storeId!` `company!` `contact` `account`|Registers customer or company|
 |15|[sendVerifyEmail](#sendVerifyEmail)|`storeId!` `languageCode!` `userId` `email`|Send email verification email by either userid or email|
 
 ### CreateContact
+Not supported. The mutation is deprecated and returns the `NOT_SUPPORTED` error. Customers register with `requestRegistration`; administration uses the platform REST API `POST /api/contacts`.
+
 #### Query:
 
 ```
@@ -188,6 +208,8 @@ mutation($command: InputUpdateContactType!){
 ```
 
 ### DeleteContact
+Not supported. The mutation is deprecated and returns the `NOT_SUPPORTED` error. Use `removeMemberFromOrganization` for an organization member, or the platform REST API `DELETE /api/members`.
+
 #### Query:
 
 ```
@@ -241,6 +263,8 @@ mutation unlockContact($command: InputLockUnlockOrganizationContactType!){
 ```
 
 ### CreateUser
+Not supported. The mutation is deprecated and returns the `NOT_SUPPORTED` error. Customers register with `requestRegistration` or `registerByInvitation`; administration uses the platform REST API `POST /api/platform/security/users/create`.
+
 #### Query:
 
 ```
@@ -385,6 +409,8 @@ mutation($command: InputUpdateContactAddressType!) {
 > Address type: **1** stands for Billing, **2**, for Shipping, and **3**, for BillingAndShipping
 
 ### CreateOrganization
+Not supported. The mutation is deprecated and returns the `NOT_SUPPORTED` error. Companies register with `requestRegistration`; administration uses the platform REST API `POST /api/organizations`.
+
 #### Query:
 
 ```

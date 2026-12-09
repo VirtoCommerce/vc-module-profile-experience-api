@@ -12,6 +12,8 @@ using VirtoCommerce.Xapi.Core.Infrastructure;
 using VirtoCommerce.Xapi.Core.Models;
 using Xunit;
 
+#pragma warning disable VC0016 // The create-member commands are obsolete (VCST-7252); they are still tested until they are removed
+
 namespace VirtoCommerce.ProfileExperienceApiModule.Tests;
 
 public class ProfileExperienceApiModuleMapperTests

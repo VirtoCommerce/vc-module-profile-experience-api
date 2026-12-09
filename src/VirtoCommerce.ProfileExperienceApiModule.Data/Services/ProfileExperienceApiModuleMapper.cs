@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using VirtoCommerce.CustomerModule.Core.Model;
@@ -71,6 +72,7 @@ public class ProfileExperienceApiModuleMapper : IProfileExperienceApiModuleMappe
         return result;
     }
 
+    [Obsolete("The createOrganization GraphQL mutation is not supported. Use the platform customer REST API (POST /api/organizations); companies register with requestRegistration.", DiagnosticId = "VC0016", UrlFormat = "https://docs.virtocommerce.org/products/products-virto3-versions")]
     public virtual Organization ToOrganization(CreateOrganizationCommand source)
     {
         if (source == null)
@@ -108,6 +110,7 @@ public class ProfileExperienceApiModuleMapper : IProfileExperienceApiModuleMappe
         return result;
     }
 
+    [Obsolete("The createContact GraphQL mutation is not supported. Use the platform customer REST API (POST /api/contacts); customers register with requestRegistration.", DiagnosticId = "VC0016", UrlFormat = "https://docs.virtocommerce.org/products/products-virto3-versions")]
     public virtual Contact ToContact(CreateContactCommand source)
     {
         if (source == null)

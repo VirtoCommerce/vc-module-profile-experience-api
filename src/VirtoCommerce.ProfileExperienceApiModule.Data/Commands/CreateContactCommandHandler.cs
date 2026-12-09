@@ -1,3 +1,4 @@
+using System;
 using System.Threading;
 using System.Threading.Tasks;
 using FluentValidation;
@@ -11,6 +12,7 @@ using VirtoCommerce.Xapi.Core.Services;
 
 namespace VirtoCommerce.ProfileExperienceApiModule.Data.Commands
 {
+    [Obsolete("The createContact GraphQL mutation is not supported. Use the platform customer REST API (POST /api/contacts); customers register with requestRegistration.", DiagnosticId = "VC0016", UrlFormat = "https://docs.virtocommerce.org/products/products-virto3-versions")]
     public class CreateContactCommandHandler : IRequestHandler<CreateContactCommand, ContactAggregate>
     {
         private readonly IContactAggregateRepository _contactAggregateRepository;

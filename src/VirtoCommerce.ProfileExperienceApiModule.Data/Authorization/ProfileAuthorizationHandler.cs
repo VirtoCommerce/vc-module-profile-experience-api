@@ -44,7 +44,9 @@ namespace VirtoCommerce.ProfileExperienceApiModule.Data.Authorization
             var result = context.User.IsInRole(PlatformConstants.Security.SystemRoles.Administrator);
 
             // Administrators can do anything except creating any users
+#pragma warning disable VC0016 // Type or member is obsolete
             if (result && context.Resource is not CreateUserCommand)
+#pragma warning restore VC0016 // Type or member is obsolete
             {
                 context.Succeed(requirement);
                 return;
@@ -75,15 +77,9 @@ namespace VirtoCommerce.ProfileExperienceApiModule.Data.Authorization
                 case VendorAggregate vendorAggregate:
                     result = await CanReadVendorAsync(vendorAggregate, currentContact, currentUserId, currentOrganizationId, userManager);
                     break;
-                case CreateContactCommand:
-                    //Anonymous user can create contact (self-registration). Organizations and groups are always stripped by the handler.
-                    result = true;
-                    break;
-                case CreateOrganizationCommand:
-                    //New user can create organization on b2b-theme (company registration)
-                    result = true;
-                    break;
+#pragma warning disable VC0016 // Type or member is obsolete
                 case CreateUserCommand createUserCommand:
+#pragma warning restore VC0016 // Type or member is obsolete
                     //Anonymous user can create customer users only (self-registration). Security fields are always stripped by the handler.
                     result = !createUserCommand.ApplicationUser.IsAdministrator && createUserCommand.ApplicationUser.UserType.EqualsIgnoreCase("Customer");
                     break;
@@ -91,7 +87,9 @@ namespace VirtoCommerce.ProfileExperienceApiModule.Data.Authorization
                     //Anonymous user request verification email
                     result = true;
                     break;
+#pragma warning disable VC0016 // Type or member is obsolete
                 case DeleteContactCommand deleteContactCommand when currentContact != null:
+#pragma warning restore VC0016 // Type or member is obsolete
                     // Deleting removes the contact everywhere, so it is allowed only for a contact that belongs to the current organization alone
                     result = await IsInOrganizationAsync(currentContact, currentUserId, currentOrganizationId, deleteContactCommand.ContactId, userManager)
                         && await BelongsOnlyToOrganizationAsync(deleteContactCommand.ContactId, currentOrganizationId, userManager);
@@ -129,10 +127,6 @@ namespace VirtoCommerce.ProfileExperienceApiModule.Data.Authorization
                         && !string.IsNullOrEmpty(currentOrganizationId)
                         && updateOrganizationCommand.Id.EqualsIgnoreCase(currentOrganizationId)
                         && await HasActiveAccessToOrganizationAsync(currentContact, currentUserId, currentOrganizationId);
-                    break;
-                case UpdateMemberDynamicPropertiesCommand:
-                    //Can be checked only with platform permission
-                    result = true;
                     break;
 #pragma warning disable VC0016 // Type or member is obsolete
                 case UpdateUserCommand updateUserCommand:
