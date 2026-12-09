@@ -113,11 +113,27 @@ namespace VirtoCommerce.ProfileExperienceApiModule.Tests.Handlers
             return userManager;
         }
 
-        private static UpdatePersonalDataCommandHandler CreateHandler(Mock<UserManager<ApplicationUser>> userManager)
+        [Fact]
+        public async Task Handle_StoredUserIsNotEditable_Fails()
+        {
+            // Arrange: the user the request names is in NonEditableUsers
+            var user = new ApplicationUser { Id = UserId, UserName = "admin", Email = "admin@acme.com", EmailConfirmed = true };
+            var userManager = CreateUserManager(user);
+            var handler = CreateHandler(userManager, new AuthorizationOptions { NonEditableUsers = ["admin"] });
+
+            // Act
+            var result = await handler.Handle(CreateCommand("admin@acme.com"), CancellationToken.None);
+
+            // Assert
+            result.Succeeded.Should().BeFalse();
+            userManager.Verify(x => x.UpdateAsync(It.IsAny<ApplicationUser>()), Times.Never);
+        }
+
+        private static UpdatePersonalDataCommandHandler CreateHandler(Mock<UserManager<ApplicationUser>> userManager, AuthorizationOptions authorizationOptions = null)
         {
             return new UpdatePersonalDataCommandHandler(
                 () => userManager.Object,
-                Options.Create(new AuthorizationOptions()),
+                Options.Create(authorizationOptions ?? new AuthorizationOptions()),
                 Mock.Of<IContactAggregateRepository>(),
                 new PersonalDataValidator(Options.Create(new InputValidationOptions())));
         }

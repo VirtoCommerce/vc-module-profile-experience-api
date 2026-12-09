@@ -43,8 +43,8 @@ namespace VirtoCommerce.ProfileExperienceApiModule.Data.Authorization
         {
             var result = context.User.IsInRole(PlatformConstants.Security.SystemRoles.Administrator);
 
-            // Administrators can do anything except creating any users
-            if (result && context.Resource is not CreateUserCommand)
+            // Administrators can do anything
+            if (result)
             {
                 context.Succeed(requirement);
                 return;
@@ -65,52 +65,15 @@ namespace VirtoCommerce.ProfileExperienceApiModule.Data.Authorization
                     result = currentContact.Id == contactAggregate.Contact.Id;
                     result = result || await IsInOrganizationAsync(currentContact, currentUserId, currentOrganizationId, contactAggregate.Contact.Id, userManager);
                     break;
-                case ApplicationUser applicationUser:
-                    result = currentUserId == applicationUser.Id;
-                    result = result || await IsInOrganizationAsync(currentContact, currentUserId, currentOrganizationId, applicationUser.Id, userManager);
-                    break;
                 case OrganizationAggregate organizationAggregate when currentContact != null:
                     result = await HasActiveAccessToOrganizationAsync(currentContact, currentUserId, organizationAggregate.Organization.Id);
                     break;
                 case VendorAggregate vendorAggregate:
                     result = await CanReadVendorAsync(vendorAggregate, currentContact, currentUserId, currentOrganizationId, userManager);
                     break;
-                case Role:
-                    //Can be checked only with platform permission
-                    result = true;
-                    break;
-                case CreateContactCommand:
-                    //Anonymous user can create contact (self-registration). Organizations and groups are always stripped by the handler.
-                    result = true;
-                    break;
-                case CreateOrganizationCommand:
-                    //New user can create organization on b2b-theme (company registration)
-                    result = true;
-                    break;
-                case CreateUserCommand createUserCommand:
-                    //Anonymous user can create customer users only (self-registration). Security fields are always stripped by the handler.
-                    result = !createUserCommand.ApplicationUser.IsAdministrator && createUserCommand.ApplicationUser.UserType.EqualsIgnoreCase("Customer");
-                    break;
                 case SendVerifyEmailCommand:
                     //Anonymous user request verification email
                     result = true;
-                    break;
-                case DeleteContactCommand deleteContactCommand when currentContact != null:
-                    // Deleting removes the contact everywhere, so it is allowed only for a contact that belongs to the current organization alone
-                    result = await IsInOrganizationAsync(currentContact, currentUserId, currentOrganizationId, deleteContactCommand.ContactId, userManager)
-                        && await BelongsOnlyToOrganizationAsync(deleteContactCommand.ContactId, currentOrganizationId, userManager);
-                    break;
-                case DeleteUserCommand deleteUserCommand when currentContact != null:
-                    var allowDelete = true;
-                    foreach (var userName in deleteUserCommand.UserNames)
-                    {
-                        if (allowDelete)
-                        {
-                            var user = await userManager.FindByNameAsync(userName);
-                            allowDelete = await IsInOrganizationAsync(currentContact, currentUserId, currentOrganizationId, user?.MemberId, userManager);
-                        }
-                    }
-                    result = allowDelete;
                     break;
                 case CurrentCustomerAddressesQuery when currentMember != null:
                 case CurrentOrganizationAddressesQuery when currentMember != null:
@@ -132,16 +95,9 @@ namespace VirtoCommerce.ProfileExperienceApiModule.Data.Authorization
                         && updateOrganizationCommand.Id.EqualsIgnoreCase(currentOrganizationId)
                         && await HasActiveAccessToOrganizationAsync(currentContact, currentUserId, currentOrganizationId);
                     break;
-                case UpdateMemberDynamicPropertiesCommand:
-                    //Can be checked only with platform permission
-                    result = true;
-                    break;
-                case UpdateRoleCommand:
-                    //Can be checked only with platform permission
-                    result = true;
-                    break;
-                case UpdateUserCommand updateUserCommand:
-                    result = !string.IsNullOrEmpty(currentUserId) && updateUserCommand.ApplicationUser?.Id == currentUserId;
+                case UpdateMemberDynamicPropertiesCommand updateMemberDynamicPropertiesCommand:
+                    // A customer changes dynamic properties of their own member only (VCST-7252)
+                    result = currentMember != null && updateMemberDynamicPropertiesCommand.MemberId == currentMember.Id;
                     break;
                 case UpdatePersonalDataCommand updatePersonalDataCommand:
                     updatePersonalDataCommand.UserId = currentUserId;
@@ -342,29 +298,6 @@ namespace VirtoCommerce.ProfileExperienceApiModule.Data.Authorization
             var effectiveStatus = await GetEffectiveMembershipStatusAsync(contact, organizationId);
 
             return effectiveStatus != null && !CustomerModuleConstants.MembershipStatuses.IsBlocking(effectiveStatus);
-        }
-
-        /// <summary>
-        /// Whether the contact is an active member of no organization other than the given one.
-        /// Organizations where it was only invited, rejected the invite or was removed do not count.
-        /// </summary>
-        private async Task<bool> BelongsOnlyToOrganizationAsync(string contactId, string organizationId, UserManager<ApplicationUser> userManager)
-        {
-            if (await GetCustomerAsync(contactId, userManager) is not Contact contact)
-            {
-                return false;
-            }
-
-            foreach (var otherOrganizationId in contact.Organizations?.Where(x => !x.EqualsIgnoreCase(organizationId)) ?? [])
-            {
-                var status = await GetEffectiveMembershipStatusAsync(contact, otherOrganizationId);
-                if (status != null && !CustomerModuleConstants.MembershipStatuses.IsBlocking(status))
-                {
-                    return false;
-                }
-            }
-
-            return true;
         }
 
         /// <summary>Whether the caller is an active member of the organization and the target contact has a pending invite to it.</summary>

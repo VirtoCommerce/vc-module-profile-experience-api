@@ -32,8 +32,6 @@ using VirtoCommerce.Xapi.Core.Extensions;
 using VirtoCommerce.Xapi.Core.Helpers;
 using VirtoCommerce.Xapi.Core.Infrastructure;
 using VirtoCommerce.Xapi.Core.Security.Authorization;
-using CustomerPermissions = VirtoCommerce.CustomerModule.Core.ModuleConstants.Security.Permissions;
-using PlatformPermissions = VirtoCommerce.Platform.Core.PlatformConstants.Security.Permissions;
 using ProfilePermissions = VirtoCommerce.ProfileExperienceApiModule.Data.ModuleConstants.Security.Permissions;
 
 namespace VirtoCommerce.ProfileExperienceApiModule.Data.Schemas
@@ -42,9 +40,16 @@ namespace VirtoCommerce.ProfileExperienceApiModule.Data.Schemas
     {
         public const string _commandName = "command";
 
+        /// <summary>
+        /// GraphQL error code returned by the security fields that copied the platform security REST API.
+        /// </summary>
+        public const string NotSupportedErrorCode = "NOT_SUPPORTED";
+
+        private const string SecurityRestApiHint = "Use the platform security REST API (/api/platform/security) instead.";
+        private const string CustomerRestApiHint = "Use the platform customer REST API (/api/members, /api/contacts, /api/organizations) instead.";
+
         private readonly IAuthorizationService _authorizationService;
         private readonly Func<SignInManager<ApplicationUser>> _signInManagerFactory;
-        private readonly IMemberAggregateFactory _factory;
         private readonly ILogger<ProfileSchema> _logger;
 
         public ProfileSchema(
@@ -55,7 +60,6 @@ namespace VirtoCommerce.ProfileExperienceApiModule.Data.Schemas
         {
             _authorizationService = authorizationService;
             _signInManagerFactory = signInManagerFactory;
-            _factory = factory;
             _logger = logger;
         }
 
@@ -117,75 +121,6 @@ namespace VirtoCommerce.ProfileExperienceApiModule.Data.Schemas
 
             schema.AddMemberQuery<VendorAggregate, VendorType, GetVendorByIdQuery>(
                 "vendor", (context, aggregate) => CheckAuthAsync(context, aggregate));
-
-            var organizationsConnectionBuilder = GraphTypeExtensionHelper
-                .CreateConnection<OrganizationType, object>("organizations")
-                .Argument<StringGraphType>("searchPhrase", "This parameter applies a filter to the query results")
-                .Argument<StringGraphType>("sort", "The sort expression")
-                .PageSize(20);
-
-            organizationsConnectionBuilder.ResolveAsync(async context =>
-            {
-                context.CopyArgumentsToUserContext();
-
-                await CheckAuthAsync(context, context);
-
-                var query = context.GetSearchMembersQuery<SearchOrganizationsQuery>();
-                query.DeepSearch = true;
-                query.UserId = context.GetCurrentPrincipal()?.FindFirstValue(ClaimTypes.NameIdentifier);
-
-                var response = await context.GetMediator().Send(query);
-
-                return new PagedConnection<OrganizationAggregate>(response.Results.Select(x => _factory.Create<OrganizationAggregate>(x)), query.Skip, query.Take, response.TotalCount);
-            });
-
-            schema.Query.AddField(organizationsConnectionBuilder.FieldType);
-
-            var contactsConnectionBuilder = GraphTypeExtensionHelper
-                .CreateConnection<ContactType, object>("contacts")
-                .Argument<StringGraphType>("searchPhrase", "This parameter applies a filter to the query results")
-                .Argument<StringGraphType>("sort", "The sort expression")
-                .PageSize(20);
-
-            contactsConnectionBuilder.ResolveAsync(async context =>
-            {
-                context.CopyArgumentsToUserContext();
-
-                await CheckAuthAsync(context, context);
-
-                var query = context.GetSearchMembersQuery<SearchContactsQuery>();
-                query.DeepSearch = true;
-
-                var response = await context.GetMediator().Send(query);
-
-                return new PagedConnection<ContactAggregate>(response.Results.Select(x => _factory.Create<ContactAggregate>(x)), query.Skip, query.Take, response.TotalCount);
-            });
-
-            schema.Query.AddField(contactsConnectionBuilder.FieldType);
-
-#pragma warning disable S125 // Sections of code should not be commented out
-            /*                         
-               query {
-                     checkUsernameUniqueness(username: "testUser")
-               }                         
-            */
-#pragma warning restore S125 // Sections of code should not be commented out
-
-            _ = schema.Query.AddField(new FieldType
-            {
-                Name = "checkUsernameUniqueness",
-                Arguments = new QueryArguments(new QueryArgument<NonNullGraphType<StringGraphType>> { Name = "username" }),
-                Type = GraphTypeExtensionHelper.GetActualType<BooleanGraphType>(),
-                Resolver = new FuncFieldResolver<object>(async context =>
-                {
-                    var result = await context.GetMediator().Send(new CheckUsernameUniquenessQuery
-                    {
-                        Username = context.GetArgument<string>("username"),
-                    });
-
-                    return result.IsUnique;
-                })
-            });
 
 #pragma warning disable S125 // Sections of code should not be commented out
             /*                         
@@ -324,18 +259,6 @@ namespace VirtoCommerce.ProfileExperienceApiModule.Data.Schemas
                             })
                             .FieldType);
 
-            _ = schema.Mutation.AddField(FieldBuilder<OrganizationAggregate, OrganizationAggregate>
-                            .Create("createOrganization", GraphTypeExtensionHelper.GetActualType<OrganizationType>())
-                            .Argument(GraphTypeExtensionHelper.GetActualComplexType<NonNullGraphType<InputCreateOrganizationType>>(), _commandName)
-                            .ResolveAsync(async context =>
-                            {
-                                var type = GenericTypeHelper.GetActualType<CreateOrganizationCommand>();
-                                var command = (CreateOrganizationCommand)context.GetArgument(type, _commandName);
-                                await CheckAuthAsync(context, command);
-                                return await SendCommandAsync(context, command);
-                            })
-                            .FieldType);
-
             _ = schema.Mutation.AddField(FieldBuilder<object, MemberAggregateRootBase>
                             .Create("removeMemberFromOrganization", GraphTypeExtensionHelper.GetActualType<ContactType>())
                             .Argument(GraphTypeExtensionHelper.GetActualComplexType<NonNullGraphType<InputRemoveMemberFromOrganizationType>>(), _commandName)
@@ -360,19 +283,6 @@ namespace VirtoCommerce.ProfileExperienceApiModule.Data.Schemas
                             .FieldType);
 
             _ = schema.Mutation.AddField(FieldBuilder<ContactAggregate, ContactAggregate>
-                            .Create("createContact", GraphTypeExtensionHelper.GetActualType<ContactType>())
-                            .Argument(GraphTypeExtensionHelper.GetActualComplexType<NonNullGraphType<InputCreateContactType>>(), _commandName)
-                            .ResolveAsync(async context =>
-                            {
-                                var type = GenericTypeHelper.GetActualType<CreateContactCommand>();
-                                var command = (CreateContactCommand)context.GetArgument(type, _commandName);
-                                await CheckAuthAsync(context, command);
-
-                                return await SendCommandAsync(context, command);
-                            })
-                            .FieldType);
-
-            _ = schema.Mutation.AddField(FieldBuilder<ContactAggregate, ContactAggregate>
                             .Create("updateContact", GraphTypeExtensionHelper.GetActualType<ContactType>())
                             .Argument(GraphTypeExtensionHelper.GetActualComplexType<NonNullGraphType<InputUpdateContactType>>(), _commandName)
                             .ResolveAsync(async context =>
@@ -384,18 +294,6 @@ namespace VirtoCommerce.ProfileExperienceApiModule.Data.Schemas
                                 await CheckAuthAsync(context, command);
                                 return await SendCommandAsync(context, command);
 
-                            })
-                            .FieldType);
-
-            _ = schema.Mutation.AddField(FieldBuilder<ContactAggregate, bool>
-                            .Create("deleteContact", typeof(BooleanGraphType))
-                            .Argument(GraphTypeExtensionHelper.GetActualComplexType<NonNullGraphType<InputDeleteContactType>>(), _commandName)
-                            .ResolveAsync(async context =>
-                            {
-                                var type = GenericTypeHelper.GetActualType<DeleteContactCommand>();
-                                var command = (DeleteContactCommand)context.GetArgument(type, _commandName);
-                                await CheckAuthAsync(context, command, CustomerPermissions.Delete);
-                                return await context.GetMediator().Send(command);
                             })
                             .FieldType);
 
@@ -418,7 +316,8 @@ namespace VirtoCommerce.ProfileExperienceApiModule.Data.Schemas
                         {
                             var type = GenericTypeHelper.GetActualType<UpdateMemberDynamicPropertiesCommand>();
                             var command = (UpdateMemberDynamicPropertiesCommand)context.GetArgument(type, _commandName);
-                            await CheckAuthAsync(context, command, CustomerPermissions.Update);
+                            // The caller's own member only; the back office changes other members through the platform REST API
+                            await CheckAuthAsync(context, command);
 
                             return await context.GetMediator().Send(command);
                         })
@@ -508,75 +407,6 @@ namespace VirtoCommerce.ProfileExperienceApiModule.Data.Schemas
                         .FieldType);
 
             // Security API fields
-
-            #region user query
-
-#pragma warning disable S125 // Sections of code should not be commented out
-            /*
-                            {
-                                user(id: "1eb2fa8ac6574541afdb525833dadb46"){
-                                userName isAdministrator roles { name } userType memberId storeId
-                                }
-                            }
-                         */
-#pragma warning restore S125 // Sections of code should not be commented out
-
-            #endregion
-            _ = schema.Query.AddField(new FieldType
-            {
-                Name = "user",
-                Arguments = new QueryArguments(
-                    new QueryArgument<StringGraphType> { Name = "id" },
-                    new QueryArgument<StringGraphType> { Name = "userName" },
-                    new QueryArgument<StringGraphType> { Name = "email" },
-                    new QueryArgument<StringGraphType> { Name = "loginProvider" },
-                    new QueryArgument<StringGraphType> { Name = "providerKey" }),
-                Type = GraphTypeExtensionHelper.GetActualType<UserType>(),
-                Resolver = new FuncFieldResolver<object>(async context =>
-                {
-                    var user = await context.GetMediator().Send(new GetUserQuery(
-                        id: context.GetArgument<string>("id"),
-                        email: context.GetArgument<string>("email"),
-                        userName: context.GetArgument<string>("userName"),
-                        loginProvider: context.GetArgument<string>("loginProvider"),
-                        providerKey: context.GetArgument<string>("providerKey")));
-
-                    await CheckAuthAsync(context, user);
-
-                    return user;
-                })
-            });
-
-            #region role query
-
-#pragma warning disable S125 // Sections of code should not be commented out
-            /*
-                         {
-                          getRole(roleName: "Use api"){
-                           permissions
-                          }
-                        }
-                         */
-#pragma warning restore S125 // Sections of code should not be commented out
-
-            #endregion
-            _ = schema.Query.AddField(new FieldType
-            {
-                Name = "role",
-                Arguments = new QueryArguments(
-                    new QueryArgument<NonNullGraphType<StringGraphType>> { Name = "roleName" }
-                ),
-                Type = GraphTypeExtensionHelper.GetActualType<RoleType>(),
-                Resolver = new FuncFieldResolver<object>(async context =>
-                {
-                    // Require the security read permission before loading the role, so role existence is not disclosed.
-                    await CheckAuthAsync(context, new Role(), PlatformPermissions.SecurityQuery);
-
-                    var result = await context.GetMediator().Send(new GetRoleQuery(context.GetArgument<string>("roleName")));
-
-                    return result;
-                })
-            });
 
             #region invite user
 
@@ -698,69 +528,6 @@ namespace VirtoCommerce.ProfileExperienceApiModule.Data.Schemas
                         })
                         .FieldType);
 
-            #region create user
-
-#pragma warning disable S125 // Sections of code should not be commented out
-            /*
-            mutation ($command: InputCreateUserType!){
-                createUser(command: $command){ succeeded errors { code }}
-            }
-            Query variables:
-            {
-                "command": {
-                "createdBy": "eXp1", "email": "eXp1@mail.com", "password":"eXp1@mail.com", "userName": "eXp1@mail.com", "userType": "Customer"
-                }
-            }
-             */
-#pragma warning restore S125 // Sections of code should not be commented out
-
-            #endregion
-            _ = schema.Mutation.AddField(FieldBuilder<object, IdentityResult>
-                        .Create("createUser", GraphTypeExtensionHelper.GetActualType<IdentityResultType>())
-                        .Argument(GraphTypeExtensionHelper.GetActualComplexType<NonNullGraphType<InputCreateUserType>>(), _commandName)
-                        .ResolveAsync(async context =>
-                        {
-                            var type = GenericTypeHelper.GetActualType<CreateUserCommand>();
-                            var command = (CreateUserCommand)context.GetArgument(type, _commandName);
-                            await CheckAuthAsync(context, command);
-                            return await context.GetMediator().Send(command);
-                        })
-                        .FieldType);
-
-            #region update user
-
-#pragma warning disable S125 // Sections of code should not be commented out
-            /*
-                         mutation ($command: InputUpdateUserType!){
-                          updateUser(command: $command){ succeeded errors { description } }
-                        }
-                        Query variables:
-                        {
-                         "command":{
-                          "securityStamp": ...,
-                          "userType": "Customer",
-                          "roles": [],
-                          "id": "b5d28a83-c296-4212-b89e-046fca3866be",
-                          "userName": "_loGIN999",
-                          "email": "_loGIN999@gmail.com"
-                            }
-                        }
-                         */
-#pragma warning restore S125 // Sections of code should not be commented out
-
-            #endregion
-            _ = schema.Mutation.AddField(FieldBuilder<object, IdentityResult>
-                        .Create("updateUser", GraphTypeExtensionHelper.GetActualType<IdentityResultType>())
-                        .Argument(GraphTypeExtensionHelper.GetActualComplexType<NonNullGraphType<InputUpdateUserType>>(), _commandName)
-                        .ResolveAsync(async context =>
-                        {
-                            var type = GenericTypeHelper.GetActualType<UpdateUserCommand>();
-                            var command = (UpdateUserCommand)context.GetArgument(type, _commandName);
-                            await CheckAuthAsync(context, command);
-                            return await context.GetMediator().Send(command);
-                        })
-                        .FieldType);
-
             _ = schema.Mutation.AddField(FieldBuilder<object, IdentityResultResponse>
                         .Create("changeOrganizationContactRole", GraphTypeExtensionHelper.GetActualType<CustomIdentityResultType>())
                         .Argument(GraphTypeExtensionHelper.GetActualComplexType<NonNullGraphType<InputChangeOrganizationContactRoleType>>(), _commandName)
@@ -774,66 +541,96 @@ namespace VirtoCommerce.ProfileExperienceApiModule.Data.Schemas
                         })
             .FieldType);
 
-            #region delete user
+            AddNotSupportedFields(schema);
+        }
 
-#pragma warning disable S125 // Sections of code should not be commented out
-            /*
-             mutation ($command: InputDeleteUserType!){
-              deleteUser(command: $command){ succeeded errors { description } }
-            }
-            Query variables:
+        /// <summary>
+        /// Adds the fields that no customer scenario uses. They keep their names, arguments and types so that existing
+        /// clients still validate, are deprecated, and run no code: their resolver throws the
+        /// <see cref="NotSupportedErrorCode"/> error before anything else. They will be removed in a future version.
+        /// </summary>
+        private static void AddNotSupportedFields(ISchema schema)
+        {
+            schema.Query.AddField(NotSupported(new FieldType
             {
-              "command": {
-                "userNames": ["admin",  "eXp1@mail.com"]
-              }
-            }
-             */
-#pragma warning restore S125 // Sections of code should not be commented out
+                Name = "user",
+                Type = GraphTypeExtensionHelper.GetActualType<UserType>(),
+                Arguments = new QueryArguments(
+                    new QueryArgument<StringGraphType> { Name = "id" },
+                    new QueryArgument<StringGraphType> { Name = "userName" },
+                    new QueryArgument<StringGraphType> { Name = "email" },
+                    new QueryArgument<StringGraphType> { Name = "loginProvider" },
+                    new QueryArgument<StringGraphType> { Name = "providerKey" }),
+            }, SecurityRestApiHint));
 
-            #endregion
-            _ = schema.Mutation.AddField(FieldBuilder<object, IdentityResult>
-                        .Create("deleteUsers", GraphTypeExtensionHelper.GetActualType<IdentityResultType>())
-                        .Argument(GraphTypeExtensionHelper.GetActualComplexType<NonNullGraphType<InputDeleteUserType>>(), _commandName)
-                        .ResolveAsync(async context =>
-                        {
-                            var type = GenericTypeHelper.GetActualType<DeleteUserCommand>();
-                            var command = (DeleteUserCommand)context.GetArgument(type, _commandName);
-                            await CheckAuthAsync(context, command, PlatformPermissions.SecurityDelete);
-                            return await context.GetMediator().Send(command);
-                        })
-                        .FieldType);
+            schema.Query.AddField(NotSupported(new FieldType
+            {
+                Name = "role",
+                Type = GraphTypeExtensionHelper.GetActualType<RoleType>(),
+                Arguments = new QueryArguments(new QueryArgument<NonNullGraphType<StringGraphType>> { Name = "roleName" }),
+            }, SecurityRestApiHint));
 
-            #region update role query
+            schema.Query.AddField(NotSupported(new FieldType
+            {
+                Name = "checkUsernameUniqueness",
+                Type = GraphTypeExtensionHelper.GetActualType<BooleanGraphType>(),
+                Arguments = new QueryArguments(new QueryArgument<NonNullGraphType<StringGraphType>> { Name = "username" }),
+            }, SecurityRestApiHint));
 
-#pragma warning disable S125 // Sections of code should not be commented out
-            /*
-                         mutation ($command: InputUpdateRoleType!){
-                          updateRole(command: $command){ succeeded errors { description } }
-                        }
-                        Query variables:
-                        {
-                         "command":{
-                         "id": "graphtest",  "name": "graphtest", "permissions": [
-                            { "name": "order:read", "assignedScopes": [{"scope": "{{userId}}", "type": "OnlyOrderResponsibleScope" }] }
-                          ]
-                         }
-                        }
-                         */
-#pragma warning restore S125 // Sections of code should not be commented out
+            schema.Query.AddField(NotSupported(GraphTypeExtensionHelper
+                .CreateConnection<OrganizationType, object>("organizations")
+                .Argument<StringGraphType>("searchPhrase", "This parameter applies a filter to the query results")
+                .Argument<StringGraphType>("sort", "The sort expression")
+                .PageSize(20)
+                .FieldType, CustomerRestApiHint));
 
-            #endregion
-            _ = schema.Mutation.AddField(FieldBuilder<object, IdentityResult>
-                        .Create("updateRole", GraphTypeExtensionHelper.GetActualType<IdentityResultType>())
-                        .Argument(GraphTypeExtensionHelper.GetActualComplexType<NonNullGraphType<InputUpdateRoleType>>(), _commandName)
-                        .ResolveAsync(async context =>
-                        {
-                            var type = GenericTypeHelper.GetActualType<UpdateRoleCommand>();
-                            var command = (UpdateRoleCommand)context.GetArgument(type, _commandName);
-                            await CheckAuthAsync(context, command, PlatformPermissions.SecurityUpdate);
+            schema.Query.AddField(NotSupported(GraphTypeExtensionHelper
+                .CreateConnection<ContactType, object>("contacts")
+                .Argument<StringGraphType>("searchPhrase", "This parameter applies a filter to the query results")
+                .Argument<StringGraphType>("sort", "The sort expression")
+                .PageSize(20)
+                .FieldType, CustomerRestApiHint));
 
-                            return await context.GetMediator().Send(command);
-                        })
-                        .FieldType);
+#pragma warning disable VC0016 // The input types stay in the schema until the fields are removed
+            schema.Mutation.AddField(NotSupportedMutation<InputCreateUserType>("createUser", GraphTypeExtensionHelper.GetActualType<IdentityResultType>(), SecurityRestApiHint));
+            schema.Mutation.AddField(NotSupportedMutation<InputUpdateUserType>("updateUser", GraphTypeExtensionHelper.GetActualType<IdentityResultType>(), SecurityRestApiHint));
+            schema.Mutation.AddField(NotSupportedMutation<InputDeleteUserType>("deleteUsers", GraphTypeExtensionHelper.GetActualType<IdentityResultType>(), SecurityRestApiHint));
+            schema.Mutation.AddField(NotSupportedMutation<InputUpdateRoleType>("updateRole", GraphTypeExtensionHelper.GetActualType<IdentityResultType>(), SecurityRestApiHint));
+            schema.Mutation.AddField(NotSupportedMutation<InputCreateContactType>("createContact", GraphTypeExtensionHelper.GetActualType<ContactType>(), CustomerRestApiHint));
+            schema.Mutation.AddField(NotSupportedMutation<InputCreateOrganizationType>("createOrganization", GraphTypeExtensionHelper.GetActualType<OrganizationType>(), CustomerRestApiHint));
+            schema.Mutation.AddField(NotSupportedMutation<InputDeleteContactType>("deleteContact", typeof(BooleanGraphType), CustomerRestApiHint));
+#pragma warning restore VC0016
+        }
+
+        private static FieldType NotSupportedMutation<TInput>(string name, Type returnType, string restApiHint)
+            where TInput : IGraphType
+        {
+            return NotSupported(new FieldType
+            {
+                Name = name,
+                Type = returnType,
+                Arguments = new QueryArguments(new QueryArgument(GraphTypeExtensionHelper.GetActualComplexType<NonNullGraphType<TInput>>()) { Name = _commandName }),
+            }, restApiHint);
+        }
+
+        private static FieldType NotSupported(FieldType field, string restApiHint)
+        {
+            field.DeprecationReason = $"Not supported. {restApiHint} This field will be removed in a future version.";
+            field.Resolver = new FuncFieldResolver<object>(context => throw NotSupportedFieldError(context, restApiHint));
+            return field;
+        }
+
+        /// <summary>
+        /// The error the fields that no customer scenario uses return: they run nothing, whoever calls them, and are
+        /// left in the schema only so that existing clients still validate. <paramref name="restApiHint"/> names the
+        /// platform REST API to use instead.
+        /// </summary>
+        protected static ExecutionError NotSupportedFieldError(IResolveFieldContext context, string restApiHint)
+        {
+            return new ExecutionError($"The '{context.FieldDefinition.Name}' field is not supported. {restApiHint}")
+            {
+                Code = NotSupportedErrorCode,
+            };
         }
 
         // PT-1654: Fix Authentication
@@ -865,7 +662,7 @@ namespace VirtoCommerce.ProfileExperienceApiModule.Data.Schemas
                 // DB-reconstructed principal; copy them so resource-based authorization can read them.
                 CopyOrganizationAndPermissionClaims(from: principal, to: userPrincipal);
 
-                if (!string.IsNullOrEmpty(permission) && PermissionRequired(user, resource))
+                if (!string.IsNullOrEmpty(permission))
                 {
                     if (user.Logins is null)
                     {
@@ -902,16 +699,6 @@ namespace VirtoCommerce.ProfileExperienceApiModule.Data.Schemas
             {
                 signInManager.UserManager.Dispose();
             }
-        }
-
-        private static bool PermissionRequired(ApplicationUser user, object resource)
-        {
-            if (resource is UpdateMemberDynamicPropertiesCommand updateMemberDynamicPropertiesCommand)
-            {
-                return updateMemberDynamicPropertiesCommand.MemberId != user.MemberId;
-            }
-
-            return true;
         }
 
         private static void CopyOrganizationAndPermissionClaims(ClaimsPrincipal from, ClaimsPrincipal to)
