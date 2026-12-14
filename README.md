@@ -46,6 +46,8 @@ The module includes server-side input validation to prevent stored XSS attacks. 
 | `EnableNoHtmlTagsValidation` | `true` | Rejects HTML tags (`<...>`) in free-text fields: username, phones, salutation, and the address name, address lines, city, region, country, postal code, zip and phone. When a name pattern is set to an empty string, the names it covers are checked for HTML tags instead. Set to `false` to disable. |
 | `EnableScriptInjectionValidation` | `true` | Rejects script injection patterns (`<script>`, `javascript:`, `vbscript:`, `data:text/html`) in free-text fields (description). Set to `false` to disable. |
 
+> Validation runs on the saved member with the changes applied, so a contact or organization whose stored address already breaks a rule gets the validation error on its next update until that address is corrected.
+
 > MaxLength constraints are always enforced regardless of configuration. Address limits: names 128, region and country names 128, postal code and zip 32, country code 64, region id, key and outer id 128.
 
 #### Validation errors
@@ -87,14 +89,16 @@ A new security stamp:
 
 ## Organization members
 
-`organization { contacts }` lists the members of the organization and the people invited to it, so the organization can resend or revoke an invitation. A contact whose membership in the organization is not active (invited, rejected or removed) is listed with its invitation data only:
+`organization { contacts }` lists the members of the organization and the people invited to it, so the organization can resend or revoke an invitation. In this list, `statusInOrganization`, `isLockedInOrganization` and `rolesInOrganization` are those in the listed organization.
+
+A contact whose status in the organization (`statusInOrganization`) is invited, rejected or removed is listed with its invitation data only:
 
 * `id`, `memberType`, `status`, `statusInOrganization`, `isLockedInOrganization` and `rolesInOrganization`;
 * `emails`: the e-mail addresses of the contact's accounts, which the invitation was sent to.
 
-Every other field of the contact, including names, phones, addresses, birth date and `securityAccounts`, is empty (an empty string, list or `false` for non-null fields, otherwise `null`) until the contact accepts the invitation. This also applies to fields that a derived `ContactType` adds. A locked member is still an active member: it is listed in full.
+Every other field of the contact, including names, phones, addresses, birth date and `securityAccounts`, is empty until the contact accepts the invitation: an empty string, list, `false` or `0` for non-null fields of those types, `null` otherwise. This also applies to fields that a derived `ContactType` adds. A locked member is still an active member: it is listed in full.
 
-The membership statuses are read together with the contact search, one request per page, and `statusInOrganization` uses them without reading the memberships again.
+The status comes from the same batch as `statusInOrganization`: the memberships of a page of contacts are read in one request.
 
 ## References
 

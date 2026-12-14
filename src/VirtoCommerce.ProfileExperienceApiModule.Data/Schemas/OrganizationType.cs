@@ -176,7 +176,6 @@ public class OrganizationType : MemberBaseType<OrganizationAggregate>
         var orgId = context.Source.Organization.Id;
         query.MemberId = orgId;
         query.DeepSearch = false;
-        query.IncludeMembershipStatus = true;
 
         var mediator = context.GetMediator();
         var storeId = context.GetArgument<string>("storeId");
@@ -227,21 +226,21 @@ public class OrganizationType : MemberBaseType<OrganizationAggregate>
         }
 
         var response = await mediator.Send(query);
-        var membershipStatuses = (response as OrganizationContactSearchResult)?.MembershipStatuses;
 
         return new PagedConnection<ContactAggregate>(
-            response.Results.Select(x =>
-            {
-                var aggregate = factory.Create<ContactAggregate>(x);
-                if (aggregate != null && membershipStatuses != null && membershipStatuses.TryGetValue(x.Id, out var membershipStatus))
-                {
-                    aggregate.MembershipStatus = membershipStatus;
-                    aggregate.MembershipOrganizationId = orgId;
-                }
+            response.Results.Select(x => CreateMemberAggregate(factory, x, orgId)), query.Skip, query.Take, response.TotalCount);
+    }
 
-                return aggregate;
-            }),
-            query.Skip, query.Take, response.TotalCount);
+    // A contact of the organization's member list: invited, rejected or removed people are shown by their invitation data
+    private static ContactAggregate CreateMemberAggregate(IMemberAggregateFactory factory, Member member, string organizationId)
+    {
+        var aggregate = factory.Create<ContactAggregate>(member);
+        if (aggregate != null)
+        {
+            aggregate.MembershipOrganizationId = organizationId;
+        }
+
+        return aggregate;
     }
 
     private static IDataLoaderResult<string> ResolveMyStatusInOrganization(

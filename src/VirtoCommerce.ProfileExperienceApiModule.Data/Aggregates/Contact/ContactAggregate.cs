@@ -9,21 +9,10 @@ namespace VirtoCommerce.ProfileExperienceApiModule.Data.Aggregates.Contact
         public string StoreId { get; set; }
 
         /// <summary>
-        /// The contact's effective membership status in <see cref="MembershipOrganizationId"/>, when the list the contact
-        /// came from resolved it (the members of an organization); null otherwise.
-        /// </summary>
-        public string MembershipStatus { get; set; }
-
-        /// <summary>
-        /// The organization <see cref="MembershipStatus"/> is for.
+        /// The organization whose member list the contact comes from, or null. A contact that is not an active member
+        /// of it (its status there is invited, rejected or removed) is shown with its invitation data only.
         /// </summary>
         public string MembershipOrganizationId { get; set; }
-
-        /// <summary>
-        /// The contact is listed by an organization it is not an active member of (invited, rejected or removed),
-        /// so only its invitation data is shown.
-        /// </summary>
-        public virtual bool IsInvitationView => !string.IsNullOrEmpty(MembershipStatus) && !Services.OrganizationMembershipStatuses.IsActive(MembershipStatus);
 
         public override Member Member
         {
