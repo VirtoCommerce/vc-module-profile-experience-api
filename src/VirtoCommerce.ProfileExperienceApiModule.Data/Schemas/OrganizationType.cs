@@ -106,7 +106,7 @@ public class OrganizationType : MemberBaseType<OrganizationAggregate>
 
         connectionBuilder.ResolveAsync(async context =>
             await CanReadOrganizationDetailsAsync(context)
-                ? await ResolveContactsConnectionAsync(context, factory)
+                ? await ResolveContactsConnectionAsync(context, factory, organizationMembershipService)
                 : new PagedConnection<ContactAggregate>([], 0, context.First ?? MemberExtensions.DefaultPageSize, 0));
         AddField(connectionBuilder.FieldType);
     }
@@ -170,7 +170,8 @@ public class OrganizationType : MemberBaseType<OrganizationAggregate>
 
     private static async Task<object> ResolveContactsConnectionAsync(
         IResolveConnectionContext<OrganizationAggregate> context,
-        IMemberAggregateFactory factory)
+        IMemberAggregateFactory factory,
+        IOrganizationMembershipSearchService organizationMembershipService)
     {
         var query = context.GetSearchMembersQuery<SearchContactsQuery>();
         var orgId = context.Source.Organization.Id;
@@ -227,9 +228,13 @@ public class OrganizationType : MemberBaseType<OrganizationAggregate>
 
         var response = await mediator.Send(query);
 
+        // Members that are not active in this organization (invited, rejected, removed) are shown with their invitation data only
+        var inactiveMemberIds = await OrganizationContactViews.GetInactiveMemberIdsAsync(response.Results, orgId, organizationMembershipService);
+
         return new PagedConnection<ContactAggregate>(
-            response.Results.Select(x => factory.Create<ContactAggregate>(x)), query.Skip, query.Take,
-            response.TotalCount);
+            response.Results.Select(x => factory.Create<ContactAggregate>(
+                x is Contact contact && inactiveMemberIds.Contains(contact.Id) ? OrganizationContactViews.ToInvitationView(contact, orgId) : x)),
+            query.Skip, query.Take, response.TotalCount);
     }
 
     private static IDataLoaderResult<string> ResolveMyStatusInOrganization(

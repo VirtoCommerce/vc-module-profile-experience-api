@@ -85,6 +85,15 @@ A new security stamp:
 * invalidates the password reset and email confirmation links sent before the change;
 * doesn't end storefront sessions: access tokens don't carry the stamp, and the refresh token grant doesn't check it, so a refresh token keeps the session going.
 
+## Organization members
+
+`organization { contacts }` lists the members of the organization and the people invited to it, so the organization can resend or revoke an invitation. A contact whose membership in the organization is not active (invited, rejected or removed) is listed with its invitation data only:
+
+* `id`, `status`, `statusInOrganization`, `isLockedInOrganization` and `rolesInOrganization`;
+* `emails` and `securityAccounts { id email }`: the e-mail addresses of the contact's accounts.
+
+Names, phones, addresses, birth date, notes, dynamic properties and the other account details are empty until the contact accepts the invitation. A locked member is still an active member: it is listed in full.
+
 ## References
 
 * [Deployment](https://docs.virtocommerce.org/platform/developer-guide/Tutorials-and-How-tos/Tutorials/deploy-module-from-source-code/)
