@@ -13,5 +13,9 @@ namespace VirtoCommerce.ProfileExperienceApiModule.Data.Validators
         public const int Code = 32;
         public const int Email = 254;
         public const int Phone = 64;
+        public const int PostalCode = 32;
+        public const int AddressName = 128;
+        public const int AddressCode = 64;
+        public const int Identifier = 128;
     }
 }

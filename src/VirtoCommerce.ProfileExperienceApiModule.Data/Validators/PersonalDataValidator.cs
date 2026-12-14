@@ -31,6 +31,15 @@ namespace VirtoCommerce.ProfileExperienceApiModule.Data.Validators
                 // shown as the contact's title in the back office
                 RuleFor(x => x.FullName).MatchesNamePattern(options.NameValidationPattern);
             });
+
+            // the name pattern can be turned off; markup stays refused
+            When(_ => options.EnableNoHtmlTagsValidation && !hasNamePattern, () =>
+            {
+                RuleFor(x => x.FirstName).NoHtmlTags();
+                RuleFor(x => x.LastName).NoHtmlTags();
+                RuleFor(x => x.MiddleName).NoHtmlTags();
+                RuleFor(x => x.FullName).NoHtmlTags();
+            });
         }
     }
 }

@@ -5,7 +5,7 @@ namespace VirtoCommerce.ProfileExperienceApiModule.Tests.Helpers
 {
     /// <summary>
     /// AutoFixture fills strings with GUIDs, which the contact and organization validators reject
-    /// (codes longer than 32 characters, emails without '@'). Replaces those values with valid ones.
+    /// (codes longer than their limits, emails without '@'). Replaces those values with valid ones.
     /// </summary>
     public static class ValidMemberData
     {
@@ -16,7 +16,7 @@ namespace VirtoCommerce.ProfileExperienceApiModule.Tests.Helpers
 
             foreach (var address in member.Addresses ?? [])
             {
-                address.Email = "address@example.com";
+                address.MakeValid();
             }
 
             if (member is Contact contact)
@@ -28,6 +28,16 @@ namespace VirtoCommerce.ProfileExperienceApiModule.Tests.Helpers
             }
 
             return member;
+        }
+
+        public static Address MakeValid(this Address address)
+        {
+            address.Email = "address@example.com";
+            address.PostalCode = "12345";
+            address.Zip = "12345";
+            address.CountryCode = "USA";
+
+            return address;
         }
     }
 }

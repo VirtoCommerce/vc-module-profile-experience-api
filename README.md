@@ -43,10 +43,10 @@ The module includes server-side input validation to prevent stored XSS attacks. 
 |---------|---------|-------------|
 | `NameValidationPattern` | `^[\p{L}\p{M}\s'\-\.]+$` | Allow-list regex for person name fields (firstName, lastName, fullName). Permits Unicode letters, diacritics, spaces, apostrophes, hyphens, and dots. Set to empty string to disable. |
 | `OrganizationNameValidationPattern` | `^[\p{L}\p{M}\p{N}\s'\-\.&#/,()]+$` | Allow-list regex for organization name fields. Additionally permits numbers, `&`, `#`, `/`, `,`, `(`, `)` for names like "3M", "AT&T", "H&M". Set to empty string to disable. |
-| `EnableNoHtmlTagsValidation` | `true` | Rejects HTML tags (`<...>`) in non-name fields (username, phone, address lines, city). Set to `false` to disable. |
+| `EnableNoHtmlTagsValidation` | `true` | Rejects HTML tags (`<...>`) in free-text fields: username, phones, salutation, and the address name, address lines, city, region, country, postal code, zip and phone. When a name pattern is set to an empty string, the names it covers are checked for HTML tags instead. Set to `false` to disable. |
 | `EnableScriptInjectionValidation` | `true` | Rejects script injection patterns (`<script>`, `javascript:`, `vbscript:`, `data:text/html`) in free-text fields (description). Set to `false` to disable. |
 
-> MaxLength constraints are always enforced regardless of configuration.
+> MaxLength constraints are always enforced regardless of configuration. Address limits: names 128, region and country names 128, postal code and zip 32, country code 64, region id, key and outer id 128.
 
 #### Validation errors
 
