@@ -106,7 +106,7 @@ public class OrganizationType : MemberBaseType<OrganizationAggregate>
 
         connectionBuilder.ResolveAsync(async context =>
             await CanReadOrganizationDetailsAsync(context)
-                ? await ResolveContactsConnectionAsync(context, factory, organizationMembershipService)
+                ? await ResolveContactsConnectionAsync(context, factory)
                 : new PagedConnection<ContactAggregate>([], 0, context.First ?? MemberExtensions.DefaultPageSize, 0));
         AddField(connectionBuilder.FieldType);
     }
@@ -170,13 +170,13 @@ public class OrganizationType : MemberBaseType<OrganizationAggregate>
 
     private static async Task<object> ResolveContactsConnectionAsync(
         IResolveConnectionContext<OrganizationAggregate> context,
-        IMemberAggregateFactory factory,
-        IOrganizationMembershipSearchService organizationMembershipService)
+        IMemberAggregateFactory factory)
     {
         var query = context.GetSearchMembersQuery<SearchContactsQuery>();
         var orgId = context.Source.Organization.Id;
         query.MemberId = orgId;
         query.DeepSearch = false;
+        query.IncludeMembershipStatus = true;
 
         var mediator = context.GetMediator();
         var storeId = context.GetArgument<string>("storeId");
@@ -227,13 +227,20 @@ public class OrganizationType : MemberBaseType<OrganizationAggregate>
         }
 
         var response = await mediator.Send(query);
-
-        // Members that are not active in this organization (invited, rejected, removed) are shown with their invitation data only
-        var inactiveMemberIds = await OrganizationContactViews.GetInactiveMemberIdsAsync(response.Results, orgId, organizationMembershipService);
+        var membershipStatuses = (response as OrganizationContactSearchResult)?.MembershipStatuses;
 
         return new PagedConnection<ContactAggregate>(
-            response.Results.Select(x => factory.Create<ContactAggregate>(
-                x is Contact contact && inactiveMemberIds.Contains(contact.Id) ? OrganizationContactViews.ToInvitationView(contact, orgId) : x)),
+            response.Results.Select(x =>
+            {
+                var aggregate = factory.Create<ContactAggregate>(x);
+                if (aggregate != null && membershipStatuses != null && membershipStatuses.TryGetValue(x.Id, out var membershipStatus))
+                {
+                    aggregate.MembershipStatus = membershipStatus;
+                    aggregate.MembershipOrganizationId = orgId;
+                }
+
+                return aggregate;
+            }),
             query.Skip, query.Take, response.TotalCount);
     }
 

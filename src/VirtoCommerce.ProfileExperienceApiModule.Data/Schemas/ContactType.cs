@@ -148,6 +148,86 @@ public class ContactType : MemberBaseType<ContactAggregate>
         AddField(organizationsConnectionBuilder.FieldType);
 
         #endregion
+
+        ApplyInvitationView();
+    }
+
+    /// <summary>
+    /// The fields an organization sees for a contact it is not an active member of (invited, rejected or removed):
+    /// its identity, its status and roles in the organization, and the e-mail addresses of its accounts.
+    /// Every other field resolves to an empty value for such a contact.
+    /// </summary>
+    public static IReadOnlyCollection<string> InvitationViewFields { get; } =
+        ["id", "memberType", "status", "statusInOrganization", "isLockedInOrganization", "rolesInOrganization", "emails"];
+
+    public override void Initialize(ISchema schema)
+    {
+        // Fields added after the constructor, by a derived type, get the invitation view too
+        ApplyInvitationView();
+        base.Initialize(schema);
+    }
+
+    /// <summary>
+    /// Makes every field outside <see cref="InvitationViewFields"/> resolve to an empty value for a contact in an invitation view.
+    /// </summary>
+    protected virtual void ApplyInvitationView()
+    {
+        foreach (var field in Fields)
+        {
+            if (field.Resolver is InvitationViewFieldResolver)
+            {
+                continue;
+            }
+
+            if (field.Name.EqualsIgnoreCase("emails"))
+            {
+                field.Resolver = new InvitationViewFieldResolver(field.Resolver, GetInvitationEmails);
+            }
+            else if (!InvitationViewFields.Contains(field.Name, StringComparer.OrdinalIgnoreCase))
+            {
+                var fieldType = field;
+                field.Resolver = new InvitationViewFieldResolver(field.Resolver, _ => GetEmptyValue(fieldType));
+            }
+        }
+    }
+
+    // The invitation was sent to the e-mail addresses of the contact's accounts
+    private static object GetInvitationEmails(IResolveFieldContext context)
+    {
+        var contact = (context.Source as ContactAggregate)?.Contact;
+
+        return (contact?.SecurityAccounts ?? [])
+            .Select(x => x?.Email)
+            .Where(x => !string.IsNullOrEmpty(x))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+    }
+
+    // An empty value that fits the field: an empty list or string for a non-null list or string, false, 0, otherwise null
+    private static object GetEmptyValue(FieldType field)
+    {
+        Type innerType;
+        if (field.ResolvedType is NonNullGraphType nonNull)
+        {
+            innerType = nonNull.ResolvedType?.GetType() ?? nonNull.Type;
+        }
+        else if (field.ResolvedType == null && field.Type is { IsGenericType: true } type && type.GetGenericTypeDefinition() == typeof(NonNullGraphType<>))
+        {
+            innerType = type.GetGenericArguments()[0];
+        }
+        else
+        {
+            return null;
+        }
+
+        return innerType switch
+        {
+            not null when typeof(ListGraphType).IsAssignableFrom(innerType) => Array.Empty<object>(),
+            not null when innerType == typeof(StringGraphType) || innerType == typeof(IdGraphType) => string.Empty,
+            not null when innerType == typeof(BooleanGraphType) => false,
+            not null when innerType == typeof(IntGraphType) => 0,
+            _ => null,
+        };
     }
 
     [Obsolete("Use the constructor without IMediator. The mediator is resolved from context.RequestServices per request.", DiagnosticId = "VC0015", UrlFormat = "https://docs.virtocommerce.org/products/products-virto3-versions")]
@@ -217,6 +297,12 @@ public class ContactType : MemberBaseType<ContactAggregate>
         if (string.IsNullOrEmpty(organizationId))
         {
             return new DataLoaderResult<string>(globalStatus);
+        }
+
+        // The organization's member list resolved the status with the search
+        if (!string.IsNullOrEmpty(context.Source.MembershipStatus) && context.Source.MembershipOrganizationId.EqualsIgnoreCase(organizationId))
+        {
+            return new DataLoaderResult<string>(context.Source.MembershipStatus);
         }
 
         var userIds = GetSecurityAccountIds(context);

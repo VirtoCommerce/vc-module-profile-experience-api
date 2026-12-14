@@ -344,6 +344,101 @@ namespace VirtoCommerce.ProfileExperienceApiModule.Tests.Schemas
             Assert.Null(selectedAddressId);
         }
 
+        [Fact]
+        public async Task InvitationView_EveryFieldOutsideTheInvitationFields_ResolvesToAnEmptyValue()
+        {
+            // Arrange — a contact with a full profile, listed by an organization that only invited it
+            var context = BuildInvitationContext(ModuleConstants.MembershipStatuses.Invited);
+
+            // Act / Assert — new fields are covered too: only the allow-list may carry a value
+            foreach (var field in _contactType.Fields.Where(f => !ContactType.InvitationViewFields.Contains(f.Name, StringComparer.OrdinalIgnoreCase)))
+            {
+                var value = await field.Resolver.ResolveAsync(new ResolveFieldContext<ContactAggregate>
+                {
+                    Source = context.Source,
+                    UserContext = context.UserContext,
+                    FieldDefinition = field,
+                });
+
+                Assert.True(IsEmpty(value), $"Field '{field.Name}' resolved to '{value}' for an invited contact.");
+            }
+        }
+
+        [Fact]
+        public async Task InvitationView_Emails_AreTheAccountEmails()
+        {
+            var context = BuildInvitationContext(ModuleConstants.MembershipStatuses.Invited);
+
+            var emails = await ResolveAsObjectAsync("Emails", context);
+
+            Assert.Equal(["jane@example.com"], Assert.IsAssignableFrom<IEnumerable<string>>(emails));
+        }
+
+        [Theory]
+        [InlineData("Approved")]
+        [InlineData("Locked")]
+        public async Task ActiveMember_ProfileFields_ResolveAsUsual(string membershipStatus)
+        {
+            var context = BuildInvitationContext(membershipStatus);
+
+            var firstName = await ResolveAsObjectAsync("FirstName", context);
+            var phones = await ResolveAsObjectAsync("Phones", context);
+
+            Assert.Equal("Jane", firstName);
+            Assert.Equal(["+100"], Assert.IsAssignableFrom<IEnumerable<string>>(phones));
+        }
+
+        [Fact]
+        public async Task StatusInOrganization_ResolvedByTheMemberList_DoesNotReadMembershipsAgain()
+        {
+            var context = BuildInvitationContext(ModuleConstants.MembershipStatuses.Invited);
+
+            var result = await ResolveFieldAsync("statusInOrganization", context);
+
+            Assert.Equal(ModuleConstants.MembershipStatuses.Invited, result);
+            _membershipSearchServiceMock.Verify(
+                x => x.SearchAsync(It.IsAny<OrganizationMembershipSearchCriteria>(), It.IsAny<bool>()),
+                Times.Never);
+        }
+
+        private static ResolveFieldContext<ContactAggregate> BuildInvitationContext(string membershipStatus)
+        {
+            var context = BuildContext(contactId: "contact-1", userId: "user-1");
+            var contact = context.Source.Contact;
+            contact.FirstName = "Jane";
+            contact.LastName = "Doe";
+            contact.FullName = "Jane Doe";
+            contact.Name = "Jane Doe";
+            contact.MiddleName = "Q";
+            contact.BirthDate = new DateTime(1990, 1, 2);
+            contact.About = "about";
+            contact.PhotoUrl = "https://example.com/photo.png";
+            contact.Phones = ["+100"];
+            contact.Emails = ["private@example.com"];
+            contact.Addresses = [new Address { Line1 = "Main street 1", City = "Town", IsDefault = true, AddressType = VirtoCommerce.CoreModule.Core.Common.AddressType.Billing }];
+            contact.Organizations = [OrgId, "other-org"];
+            contact.SecurityAccounts.First().Email = "jane@example.com";
+            contact.SecurityAccounts.First().UserName = "jane";
+            contact.SecurityAccounts.First().MemberId = "contact-1";
+            context.Source.MembershipStatus = membershipStatus;
+            context.Source.MembershipOrganizationId = OrgId;
+
+            return context;
+        }
+
+        private static bool IsEmpty(object value)
+        {
+            return value switch
+            {
+                null => true,
+                string text => text.Length == 0,
+                bool flag => !flag,
+                int number => number == 0,
+                System.Collections.IEnumerable items => !items.Cast<object>().Any(),
+                _ => false,
+            };
+        }
+
         private Task<object> ResolveAsObjectAsync(string fieldName, ResolveFieldContext<ContactAggregate> context)
         {
             var field = _contactType.Fields.First(f => f.Name == fieldName);

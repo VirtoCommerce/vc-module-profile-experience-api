@@ -89,10 +89,12 @@ A new security stamp:
 
 `organization { contacts }` lists the members of the organization and the people invited to it, so the organization can resend or revoke an invitation. A contact whose membership in the organization is not active (invited, rejected or removed) is listed with its invitation data only:
 
-* `id`, `status`, `statusInOrganization`, `isLockedInOrganization` and `rolesInOrganization`;
-* `emails` and `securityAccounts { id email }`: the e-mail addresses of the contact's accounts.
+* `id`, `memberType`, `status`, `statusInOrganization`, `isLockedInOrganization` and `rolesInOrganization`;
+* `emails`: the e-mail addresses of the contact's accounts, which the invitation was sent to.
 
-Names, phones, addresses, birth date, notes, dynamic properties and the other account details are empty until the contact accepts the invitation. A locked member is still an active member: it is listed in full.
+Every other field of the contact, including names, phones, addresses, birth date and `securityAccounts`, is empty (an empty string, list or `false` for non-null fields, otherwise `null`) until the contact accepts the invitation. This also applies to fields that a derived `ContactType` adds. A locked member is still an active member: it is listed in full.
+
+The membership statuses are read together with the contact search, one request per page, and `statusInOrganization` uses them without reading the memberships again.
 
 ## References
 

@@ -6,6 +6,7 @@ using VirtoCommerce.CustomerModule.Core.Model;
 using VirtoCommerce.CustomerModule.Core.Model.Search;
 using VirtoCommerce.CustomerModule.Core.Services;
 using VirtoCommerce.Platform.Core.Common;
+using VirtoCommerce.ProfileExperienceApiModule.Data.Services;
 
 namespace VirtoCommerce.ProfileExperienceApiModule.Data.Commands
 {
@@ -24,11 +25,23 @@ namespace VirtoCommerce.ProfileExperienceApiModule.Data.Commands
             _organizationMembershipSearchService = organizationMembershipSearchService;
         }
 
-        public virtual Task<MemberSearchResult> Handle(SearchContactsQuery request, CancellationToken cancellationToken)
+        public virtual async Task<MemberSearchResult> Handle(SearchContactsQuery request, CancellationToken cancellationToken)
         {
             var searchCriteria = BuildMembersSearchCriteria(request, nameof(Contact));
+            var searchResult = await _memberSearchService.SearchMembersAsync(searchCriteria);
 
-            return _memberSearchService.SearchMembersAsync(searchCriteria);
+            if (!request.IncludeMembershipStatus || string.IsNullOrEmpty(request.MemberId))
+            {
+                return searchResult;
+            }
+
+            var result = AbstractTypeFactory<OrganizationContactSearchResult>.TryCreateInstance();
+            result.TotalCount = searchResult.TotalCount;
+            result.Results = searchResult.Results;
+            result.MembershipStatuses = await OrganizationMembershipStatuses.ResolveAsync(
+                searchResult.Results.OfType<Contact>(), request.MemberId, _organizationMembershipSearchService);
+
+            return result;
         }
 
         public virtual async Task<MemberSearchResult> Handle(SearchOrganizationsQuery request, CancellationToken cancellationToken)

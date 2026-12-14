@@ -94,6 +94,52 @@ namespace VirtoCommerce.ProfileExperienceApiModule.Tests.Handlers
                 Times.Once);
         }
 
+        [Fact]
+        public async Task Handle_SearchContactsWithMembershipStatus_ReadsMembershipsOnceAndReturnsTheStatuses()
+        {
+            // Arrange
+            var contacts = new List<Member>
+            {
+                new Contact { Id = "contact-1", Status = "Approved", SecurityAccounts = [new() { Id = "user-1" }] },
+                new Contact { Id = "contact-2", Status = "Approved", SecurityAccounts = [new() { Id = "user-2" }] },
+            };
+            _memberSearchServiceMock
+                .Setup(x => x.SearchMembersAsync(It.IsAny<MembersSearchCriteria>()))
+                .ReturnsAsync(new MemberSearchResult { Results = contacts, TotalCount = 2 });
+            _membershipSearchServiceMock
+                .Setup(x => x.SearchAsync(It.IsAny<OrganizationMembershipSearchCriteria>(), It.IsAny<bool>()))
+                .ReturnsAsync(new OrganizationMembershipSearchResult
+                {
+                    Results = [new OrganizationMembership { UserId = "user-2", OrganizationId = "org-1", Status = "Invited" }],
+                });
+
+            // Act
+            var result = await BuildHandler().Handle(new SearchContactsQuery { MemberId = "org-1", IncludeMembershipStatus = true }, CancellationToken.None);
+
+            // Assert
+            var contactResult = Assert.IsType<OrganizationContactSearchResult>(result);
+            Assert.Equal(2, contactResult.TotalCount);
+            Assert.Equal("Approved", contactResult.MembershipStatuses["contact-1"]);
+            Assert.Equal("Invited", contactResult.MembershipStatuses["contact-2"]);
+            _membershipSearchServiceMock.Verify(x => x.SearchAsync(It.IsAny<OrganizationMembershipSearchCriteria>(), It.IsAny<bool>()), Times.Once);
+        }
+
+        [Fact]
+        public async Task Handle_SearchContactsWithoutMembershipStatus_DoesNotReadMemberships()
+        {
+            // Arrange
+            _memberSearchServiceMock
+                .Setup(x => x.SearchMembersAsync(It.IsAny<MembersSearchCriteria>()))
+                .ReturnsAsync(new MemberSearchResult { Results = [new Contact { Id = "contact-1" }], TotalCount = 1 });
+
+            // Act
+            var result = await BuildHandler().Handle(new SearchContactsQuery { MemberId = "org-1" }, CancellationToken.None);
+
+            // Assert
+            Assert.IsNotType<OrganizationContactSearchResult>(result);
+            _membershipSearchServiceMock.Verify(x => x.SearchAsync(It.IsAny<OrganizationMembershipSearchCriteria>(), It.IsAny<bool>()), Times.Never);
+        }
+
         private SearchMembersQueryHandler BuildHandler() =>
             new(_memberSearchServiceMock.Object, _membershipSearchServiceMock.Object);
     }
