@@ -182,47 +182,35 @@ public class OrganizationType : MemberBaseType<OrganizationAggregate>
         var cultureName = context.GetArgument<string>("cultureName");
 
         var roleIds = context.GetArgument<IList<string>>("roleIds");
-        if (roleIds is { Count: > 0 })
-        {
-            var roleFilter = await mediator.Send(new ResolveOrganizationRoleFilterQuery
+        var roleFilter = roleIds is { Count: > 0 }
+            ? await mediator.Send(new ResolveOrganizationRoleFilterQuery
             {
                 OrganizationId = orgId,
                 RoleIds = roleIds,
                 StoreId = storeId,
                 CultureName = cultureName,
-            });
+            })
+            : null;
 
-            if (roleFilter.FilterRequired)
-            {
-                if (roleFilter.Ids.Count == 0)
-                {
-                    return new PagedConnection<ContactAggregate>([], query.Skip, query.Take, 0);
-                }
-
-                query.ObjectIds = IntersectObjectIds(query.ObjectIds, roleFilter.Ids);
-            }
+        if (!TryApplyIdFilter(query, roleFilter))
+        {
+            return new PagedConnection<ContactAggregate>([], query.Skip, query.Take, 0);
         }
 
         var statuses = context.GetArgument<IList<string>>("statuses");
-        if (statuses is { Count: > 0 })
-        {
-            var statusFilter = await mediator.Send(new ResolveOrganizationStatusFilterQuery
+        var statusFilter = statuses is { Count: > 0 }
+            ? await mediator.Send(new ResolveOrganizationStatusFilterQuery
             {
                 OrganizationId = orgId,
                 Statuses = statuses,
                 StoreId = storeId,
                 CultureName = cultureName,
-            });
+            })
+            : null;
 
-            if (statusFilter.FilterRequired)
-            {
-                if (statusFilter.Ids.Count == 0)
-                {
-                    return new PagedConnection<ContactAggregate>([], query.Skip, query.Take, 0);
-                }
-
-                query.ObjectIds = IntersectObjectIds(query.ObjectIds, statusFilter.Ids);
-            }
+        if (!TryApplyIdFilter(query, statusFilter))
+        {
+            return new PagedConnection<ContactAggregate>([], query.Skip, query.Take, 0);
         }
 
         query.ExcludedObjectIds = await GetInvitationSearchExclusionsAsync(mediator, orgId, query.Keyword);
@@ -231,6 +219,24 @@ public class OrganizationType : MemberBaseType<OrganizationAggregate>
 
         return new PagedConnection<ContactAggregate>(
             response.Results.Select(x => CreateMemberAggregate(factory, x, orgId)), query.Skip, query.Take, response.TotalCount);
+    }
+
+    // Narrows the query to the filter's contacts; false when the filter leaves none
+    private static bool TryApplyIdFilter(SearchContactsQuery query, ContactIdFilterResult filter)
+    {
+        if (filter is not { FilterRequired: true })
+        {
+            return true;
+        }
+
+        if (filter.Ids.Count == 0)
+        {
+            return false;
+        }
+
+        query.ObjectIds = IntersectObjectIds(query.ObjectIds, filter.Ids);
+
+        return true;
     }
 
     // Invited, rejected and removed members show only their invitation view, so the search phrase
