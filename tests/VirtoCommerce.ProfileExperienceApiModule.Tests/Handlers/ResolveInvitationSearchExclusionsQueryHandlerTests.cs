@@ -10,6 +10,8 @@ using VirtoCommerce.CustomerModule.Core.Services;
 using VirtoCommerce.Platform.Core.Security;
 using VirtoCommerce.ProfileExperienceApiModule.Data.Commands;
 using VirtoCommerce.ProfileExperienceApiModule.Data.Queries;
+using VirtoCommerce.SearchModule.Core.Model;
+using VirtoCommerce.SearchModule.Core.Services;
 using Xunit;
 
 namespace VirtoCommerce.ProfileExperienceApiModule.Tests.Handlers;
@@ -86,6 +88,43 @@ public class ResolveInvitationSearchExclusionsQueryHandlerTests
         _memberSearchServiceMock.Verify(x => x.SearchAllAsync(It.IsAny<MembersSearchCriteria>()), Times.Never);
     }
 
+    [Theory]
+    [InlineData("status", "Invited")]
+    [InlineData("roleId", "role-org-employee")]
+    public async Task Handle_FilterOnAShownField_KeepsTheInvitee(string field, string value)
+    {
+        SetupSearches([Contact("invitee", "user-1", "invitee@example.com")], [Membership("user-1", ModuleConstants.MembershipStatuses.Invited)]);
+        var parser = Parser(keyword: null, new TermFilter { FieldName = field, Values = [value] });
+
+        var result = await Handle($"'{field}':'{value}'", parser);
+
+        Assert.False(result.FilterRequired);
+    }
+
+    [Fact]
+    public async Task Handle_FilterOnAHiddenField_ExcludesTheInvitee()
+    {
+        SetupSearches([Contact("invitee", "user-1", "invitee@example.com")], [Membership("user-1", ModuleConstants.MembershipStatuses.Invited)]);
+        var parser = Parser(keyword: "invitee", new TermFilter { FieldName = "city", Values = ["Springfield"] });
+
+        var result = await Handle("invitee 'city':'Springfield'", parser);
+
+        Assert.Equal(["invitee"], result.Ids);
+    }
+
+    [Fact]
+    public async Task Handle_FreeTextWithAShownFilter_MatchesTheInviteeByEmail()
+    {
+        SetupSearches(
+            [Contact("by-email", "user-1", "invitee@example.com"), Contact("by-name", "user-2", "other@example.com")],
+            [Membership("user-1", ModuleConstants.MembershipStatuses.Invited), Membership("user-2", ModuleConstants.MembershipStatuses.Invited)]);
+        var parser = Parser(keyword: "invitee", new TermFilter { FieldName = "status", Values = ["Invited"] });
+
+        var result = await Handle("invitee 'status':'Invited'", parser);
+
+        Assert.Equal(["by-name"], result.Ids);
+    }
+
     [Fact]
     public async Task SearchContacts_PassesExcludedIdsToTheMemberSearch()
     {
@@ -101,9 +140,17 @@ public class ResolveInvitationSearchExclusionsQueryHandlerTests
         Assert.Equal(["invitee"], criteria.ExcludedObjectIds);
     }
 
-    private Task<ContactIdFilterResult> Handle(string keyword)
+    private static ISearchPhraseParser Parser(string keyword, params IFilter[] filters)
     {
-        var handler = new ResolveInvitationSearchExclusionsQueryHandler(_memberSearchServiceMock.Object, _membershipSearchServiceMock.Object);
+        var parser = new Mock<ISearchPhraseParser>();
+        parser.Setup(x => x.Parse(It.IsAny<string>())).Returns(new SearchPhraseParseResult { Keyword = keyword, Filters = filters.ToList() });
+
+        return parser.Object;
+    }
+
+    private Task<ContactIdFilterResult> Handle(string keyword, ISearchPhraseParser parser = null)
+    {
+        var handler = new ResolveInvitationSearchExclusionsQueryHandler(_memberSearchServiceMock.Object, _membershipSearchServiceMock.Object, parser);
 
         return handler.Handle(new ResolveInvitationSearchExclusionsQuery { OrganizationId = OrgId, Keyword = keyword }, CancellationToken.None);
     }

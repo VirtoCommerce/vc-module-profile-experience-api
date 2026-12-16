@@ -96,7 +96,7 @@ A contact whose status in the organization (`statusInOrganization`) is invited, 
 * `id`, `memberType`, `status`, `statusInOrganization`, `isLockedInOrganization` and `rolesInOrganization`;
 * `emails`: the e-mail addresses of the contact's accounts, which the invitation was sent to.
 
-Every other field of the contact, including names, phones, addresses, birth date and `securityAccounts`, is empty until the contact accepts the invitation: an empty string, list, `false` or `0` for non-null fields of those types, `null` otherwise. This also applies to fields that a derived `ContactType` adds. A locked member is still an active member: it is listed in full. The `searchPhrase` of this list finds such a contact only by the e-mail addresses it shows, not by the hidden fields.
+Every other field of the contact, including names, phones, addresses, birth date and `securityAccounts`, is empty until the contact accepts the invitation: an empty string, list, `false` or `0` for non-null fields of those types, `null` otherwise. This also applies to fields that a derived `ContactType` adds. A locked member is still an active member: it is listed in full. The `searchPhrase` of this list finds such a contact only by what it shows: free text matches its e-mail addresses, and filter terms on its status, roles or e-mails still apply; a filter term on a hidden field does not find it.
 
 The status comes from the same batch as `statusInOrganization`: the memberships of a page of contacts are read in one request.
 
