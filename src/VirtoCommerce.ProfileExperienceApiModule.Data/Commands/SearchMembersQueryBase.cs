@@ -11,6 +11,7 @@ namespace VirtoCommerce.ProfileExperienceApiModule.Data.Commands
         public int Skip { get; set; }
         public int Take { get; set; }
         public IList<string> ObjectIds { get; set; }
+        public IList<string> ExcludedObjectIds { get; set; }
         public bool DeepSearch { get; set; }
         public string MemberId { get; set; }
     }

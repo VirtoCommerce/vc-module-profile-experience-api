@@ -225,6 +225,22 @@ public class OrganizationType : MemberBaseType<OrganizationAggregate>
             }
         }
 
+        if (!string.IsNullOrWhiteSpace(query.Keyword))
+        {
+            // Invited, rejected and removed members show only their invitation view, so the search phrase
+            // must not find them by the profile values the list hides
+            var exclusions = await mediator.Send(new ResolveInvitationSearchExclusionsQuery
+            {
+                OrganizationId = orgId,
+                Keyword = query.Keyword,
+            });
+
+            if (exclusions.FilterRequired)
+            {
+                query.ExcludedObjectIds = exclusions.Ids;
+            }
+        }
+
         var response = await mediator.Send(query);
 
         return new PagedConnection<ContactAggregate>(
