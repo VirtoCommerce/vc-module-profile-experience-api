@@ -225,26 +225,30 @@ public class OrganizationType : MemberBaseType<OrganizationAggregate>
             }
         }
 
-        if (!string.IsNullOrWhiteSpace(query.Keyword))
-        {
-            // Invited, rejected and removed members show only their invitation view, so the search phrase
-            // must not find them by the profile values the list hides
-            var exclusions = await mediator.Send(new ResolveInvitationSearchExclusionsQuery
-            {
-                OrganizationId = orgId,
-                Keyword = query.Keyword,
-            });
-
-            if (exclusions.FilterRequired)
-            {
-                query.ExcludedObjectIds = exclusions.Ids;
-            }
-        }
+        query.ExcludedObjectIds = await GetInvitationSearchExclusionsAsync(mediator, orgId, query.Keyword);
 
         var response = await mediator.Send(query);
 
         return new PagedConnection<ContactAggregate>(
             response.Results.Select(x => CreateMemberAggregate(factory, x, orgId)), query.Skip, query.Take, response.TotalCount);
+    }
+
+    // Invited, rejected and removed members show only their invitation view, so the search phrase
+    // must not find them by the profile values the list hides
+    private static async Task<IList<string>> GetInvitationSearchExclusionsAsync(IMediator mediator, string organizationId, string keyword)
+    {
+        if (string.IsNullOrWhiteSpace(keyword))
+        {
+            return null;
+        }
+
+        var exclusions = await mediator.Send(new ResolveInvitationSearchExclusionsQuery
+        {
+            OrganizationId = organizationId,
+            Keyword = keyword,
+        });
+
+        return exclusions.FilterRequired ? exclusions.Ids : null;
     }
 
     // A contact of the organization's member list: invited, rejected or removed people are shown by their invitation data
