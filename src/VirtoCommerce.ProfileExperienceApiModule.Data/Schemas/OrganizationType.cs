@@ -178,37 +178,9 @@ public class OrganizationType : MemberBaseType<OrganizationAggregate>
         query.DeepSearch = false;
 
         var mediator = context.GetMediator();
-        var storeId = context.GetArgument<string>("storeId");
-        var cultureName = context.GetArgument<string>("cultureName");
 
-        var roleIds = context.GetArgument<IList<string>>("roleIds");
-        var roleFilter = roleIds is { Count: > 0 }
-            ? await mediator.Send(new ResolveOrganizationRoleFilterQuery
-            {
-                OrganizationId = orgId,
-                RoleIds = roleIds,
-                StoreId = storeId,
-                CultureName = cultureName,
-            })
-            : null;
-
-        if (!TryApplyIdFilter(query, roleFilter))
-        {
-            return new PagedConnection<ContactAggregate>([], query.Skip, query.Take, 0);
-        }
-
-        var statuses = context.GetArgument<IList<string>>("statuses");
-        var statusFilter = statuses is { Count: > 0 }
-            ? await mediator.Send(new ResolveOrganizationStatusFilterQuery
-            {
-                OrganizationId = orgId,
-                Statuses = statuses,
-                StoreId = storeId,
-                CultureName = cultureName,
-            })
-            : null;
-
-        if (!TryApplyIdFilter(query, statusFilter))
+        if (!TryApplyIdFilter(query, await GetRoleFilterAsync(context, mediator, orgId)) ||
+            !TryApplyIdFilter(query, await GetStatusFilterAsync(context, mediator, orgId)))
         {
             return new PagedConnection<ContactAggregate>([], query.Skip, query.Take, 0);
         }
@@ -219,6 +191,40 @@ public class OrganizationType : MemberBaseType<OrganizationAggregate>
 
         return new PagedConnection<ContactAggregate>(
             response.Results.Select(x => CreateMemberAggregate(factory, x, orgId)), query.Skip, query.Take, response.TotalCount);
+    }
+
+    private static async Task<ContactIdFilterResult> GetRoleFilterAsync(IResolveConnectionContext<OrganizationAggregate> context, IMediator mediator, string organizationId)
+    {
+        var roleIds = context.GetArgument<IList<string>>("roleIds");
+        if (roleIds is not { Count: > 0 })
+        {
+            return null;
+        }
+
+        return await mediator.Send(new ResolveOrganizationRoleFilterQuery
+        {
+            OrganizationId = organizationId,
+            RoleIds = roleIds,
+            StoreId = context.GetArgument<string>("storeId"),
+            CultureName = context.GetArgument<string>("cultureName"),
+        });
+    }
+
+    private static async Task<ContactIdFilterResult> GetStatusFilterAsync(IResolveConnectionContext<OrganizationAggregate> context, IMediator mediator, string organizationId)
+    {
+        var statuses = context.GetArgument<IList<string>>("statuses");
+        if (statuses is not { Count: > 0 })
+        {
+            return null;
+        }
+
+        return await mediator.Send(new ResolveOrganizationStatusFilterQuery
+        {
+            OrganizationId = organizationId,
+            Statuses = statuses,
+            StoreId = context.GetArgument<string>("storeId"),
+            CultureName = context.GetArgument<string>("cultureName"),
+        });
     }
 
     // Narrows the query to the filter's contacts; false when the filter leaves none
