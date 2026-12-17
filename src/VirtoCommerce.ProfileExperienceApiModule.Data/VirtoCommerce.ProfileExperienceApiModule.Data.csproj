@@ -13,7 +13,7 @@
     <PackageReference Include="VirtoCommerce.Platform.Security" Version="3.1113.0" />
     <PackageReference Include="VirtoCommerce.PricingModule.Core" Version="3.1008.0" />
     <PackageReference Include="VirtoCommerce.TaxModule.Core" Version="3.1007.0" />
-    <PackageReference Include="VirtoCommerce.Xapi.Core" Version="3.1037.0-alpha.249-vcst-7351" />
+    <PackageReference Include="VirtoCommerce.Xapi.Core" Version="3.1038.0-alpha.252-vcst-7351" />
     <PackageReference Include="VirtoCommerce.XOrder.Core" Version="3.1018.0" />
   </ItemGroup>
 </Project>
