@@ -39,6 +39,7 @@ public class ContactType : MemberBaseType<ContactAggregate>
     private readonly Func<UserManager<ApplicationUser>> _userManagerFactory;
     private readonly ICustomerPreferenceService _customerPreferenceService;
     private readonly IDataLoaderContextAccessor _dataLoader;
+    private readonly IOrganizationMembershipSearchService _organizationMembershipSearchService;
 
     public ContactType(
         IStoreService storeService,
@@ -55,6 +56,7 @@ public class ContactType : MemberBaseType<ContactAggregate>
         _userManagerFactory = userManagerFactory;
         _customerPreferenceService = customerPreferenceService;
         _dataLoader = dataLoader;
+        _organizationMembershipSearchService = organizationMembershipSearchService;
 
         Field<BooleanGraphType>("isLockedInOrganization")
             .Resolve(context => ResolveIsLockedInOrganization(context, organizationMembershipSearchService, dataLoader));
@@ -148,6 +150,8 @@ public class ContactType : MemberBaseType<ContactAggregate>
         AddField(organizationsConnectionBuilder.FieldType);
 
         #endregion
+
+        ApplyInvitationView();
     }
 
     [Obsolete("Use the constructor without IMediator. The mediator is resolved from context.RequestServices per request.", DiagnosticId = "VC0015", UrlFormat = "https://docs.virtocommerce.org/products/products-virto3-versions")]
@@ -171,7 +175,7 @@ public class ContactType : MemberBaseType<ContactAggregate>
         IOrganizationMembershipSearchService organizationMembershipSearchService,
         IDataLoaderContextAccessor dataLoader)
     {
-        var organizationId = context.GetCurrentOrganizationId();
+        var organizationId = GetListedOrCurrentOrganizationId(context);
         if (string.IsNullOrEmpty(organizationId))
         {
             return new DataLoaderResult<bool>(false);
@@ -211,7 +215,19 @@ public class ContactType : MemberBaseType<ContactAggregate>
         IOrganizationMembershipSearchService organizationMembershipSearchService,
         IDataLoaderContextAccessor dataLoader)
     {
-        var organizationId = context.GetCurrentOrganizationId();
+        return LoadStatusInOrganization(context, GetListedOrCurrentOrganizationId(context), organizationMembershipSearchService, dataLoader);
+    }
+
+    /// <summary>
+    /// The contact's effective status in the organization: its membership status there if set, otherwise its own status.
+    /// The memberships of a page of contacts are read in one batch per organization.
+    /// </summary>
+    private static IDataLoaderResult<string> LoadStatusInOrganization(
+        IResolveFieldContext<ContactAggregate> context,
+        string organizationId,
+        IOrganizationMembershipSearchService organizationMembershipSearchService,
+        IDataLoaderContextAccessor dataLoader)
+    {
         var globalStatus = context.Source.Contact.Status;
 
         if (string.IsNullOrEmpty(organizationId))
@@ -357,7 +373,7 @@ public class ContactType : MemberBaseType<ContactAggregate>
         Func<RoleManager<Role>> roleManagerFactory,
         Func<UserManager<ApplicationUser>> userManagerFactory)
     {
-        var organizationId = context.GetCurrentOrganizationId();
+        var organizationId = GetListedOrCurrentOrganizationId(context);
         if (string.IsNullOrEmpty(organizationId))
         {
             return new DataLoaderResult<List<Role>>((List<Role>)null);
@@ -476,4 +492,108 @@ public class ContactType : MemberBaseType<ContactAggregate>
 
         return user?.MemberId;
     }
+
+    #region Invitation view
+
+    /// <summary>
+    /// The fields an organization's member list shows for a contact that is not an active member of the organization
+    /// (its status there is invited, rejected or removed): its identity, its status and roles in the organization,
+    /// and the e-mail addresses of its accounts. Every other field resolves to an empty value for such a contact.
+    /// </summary>
+    public static IReadOnlyCollection<string> InvitationViewFields { get; } =
+        ["id", "memberType", "status", "statusInOrganization", "isLockedInOrganization", "rolesInOrganization", "emails"];
+
+    public override void Initialize(ISchema schema)
+    {
+        // Fields added after the constructor, by a derived type, get the invitation view too
+        ApplyInvitationView();
+        base.Initialize(schema);
+    }
+
+    private void ApplyInvitationView()
+    {
+        foreach (var field in Fields.Where(x => x.Resolver is not InvitationViewFieldResolver && !IsInvitationViewField(x.Name)))
+        {
+            var fieldType = field;
+            field.Resolver = new InvitationViewFieldResolver(field.Resolver, LoadStatusInListedOrganization, _ => GetEmptyValue(fieldType));
+        }
+
+        var emails = Fields.FirstOrDefault(x => x.Name.EqualsIgnoreCase("emails"));
+        if (emails != null && emails.Resolver is not InvitationViewFieldResolver)
+        {
+            emails.Resolver = new InvitationViewFieldResolver(emails.Resolver, LoadStatusInListedOrganization, GetInvitationEmails);
+        }
+    }
+
+    private static bool IsInvitationViewField(string name)
+    {
+        return InvitationViewFields.Contains(name, StringComparer.OrdinalIgnoreCase);
+    }
+
+    // In an organization's member list the status, lock and roles are those in that organization; elsewhere, in the current one
+    private static string GetListedOrCurrentOrganizationId(IResolveFieldContext<ContactAggregate> context)
+    {
+        return string.IsNullOrEmpty(context.Source.MembershipOrganizationId)
+            ? context.GetCurrentOrganizationId()
+            : context.Source.MembershipOrganizationId;
+    }
+
+    // The status the member list of the organization shows, the same as statusInOrganization for that organization
+    private IDataLoaderResult<string> LoadStatusInListedOrganization(IResolveFieldContext context)
+    {
+        var contactContext = context.As<ContactAggregate>();
+
+        return LoadStatusInOrganization(contactContext, contactContext.Source.MembershipOrganizationId, _organizationMembershipSearchService, _dataLoader);
+    }
+
+    // The invitation was sent to the e-mail addresses of the contact's accounts
+    private static List<string> GetInvitationEmails(IResolveFieldContext context)
+    {
+        var contact = (context.Source as ContactAggregate)?.Contact;
+
+        return (contact?.SecurityAccounts ?? [])
+            .Select(x => x?.Email)
+            .Where(x => !string.IsNullOrEmpty(x))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+    }
+
+    private static readonly Dictionary<Type, Func<object>> _emptyValues = new()
+    {
+        [typeof(StringGraphType)] = () => string.Empty,
+        [typeof(IdGraphType)] = () => string.Empty,
+        [typeof(BooleanGraphType)] = () => false,
+        [typeof(IntGraphType)] = () => 0,
+    };
+
+    // An empty value that fits the field: an empty list or string for a non-null list or string, false, 0, otherwise null
+    private static object GetEmptyValue(FieldType field)
+    {
+        var innerType = GetNonNullInnerType(field);
+        if (innerType == null)
+        {
+            return null;
+        }
+
+        if (typeof(ListGraphType).IsAssignableFrom(innerType))
+        {
+            return Array.Empty<object>();
+        }
+
+        return _emptyValues.TryGetValue(innerType, out var emptyValue) ? emptyValue() : null;
+    }
+
+    private static Type GetNonNullInnerType(FieldType field)
+    {
+        if (field.ResolvedType is NonNullGraphType nonNull)
+        {
+            return nonNull.ResolvedType?.GetType() ?? nonNull.Type;
+        }
+
+        return field.ResolvedType == null && field.Type is { IsGenericType: true } type && type.GetGenericTypeDefinition() == typeof(NonNullGraphType<>)
+            ? type.GetGenericArguments()[0]
+            : null;
+    }
+
+    #endregion
 }

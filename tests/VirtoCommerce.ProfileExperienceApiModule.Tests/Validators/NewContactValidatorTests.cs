@@ -115,12 +115,12 @@ namespace VirtoCommerce.ProfileExperienceApiModule.Tests.Validators
         }
 
         [Fact]
-        public void Contact_WithDisabledNamePattern_AllowsAnything()
+        public void Contact_WithDisabledNamePattern_AllowsAnyCharactersButMarkup()
         {
             var options = new InputValidationOptions { NameValidationPattern = null };
             var validator = CreateValidator(options);
             var contact = CreateValidContact();
-            contact.FirstName = "Paul123<html>";
+            contact.FirstName = "Paul123_#!";
             contact.LastName = "Test";
 
             var result = validator.TestValidate(contact);

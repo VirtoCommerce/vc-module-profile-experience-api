@@ -7,6 +7,8 @@ using System.Threading;
 using System.Threading.Tasks;
 using GraphQL;
 using GraphQL.DataLoader;
+using GraphQL.Types;
+using GraphQL.Resolvers;
 using Microsoft.AspNetCore.Identity;
 using Moq;
 using VirtoCommerce.CustomerModule.Core;
@@ -342,6 +344,197 @@ namespace VirtoCommerce.ProfileExperienceApiModule.Tests.Schemas
             // Assert
             Assert.Null(organizationId);
             Assert.Null(selectedAddressId);
+        }
+
+        private const string OtherOrgId = "org-2";
+
+        [Theory]
+        [InlineData(ModuleConstants.MembershipStatuses.Invited)]
+        [InlineData(ModuleConstants.MembershipStatuses.Rejected)]
+        [InlineData(ModuleConstants.MembershipStatuses.Deleted)]
+        public async Task InvitationView_EveryFieldOutsideTheInvitationFields_ResolvesToAnEmptyValue(string membershipStatus)
+        {
+            // Arrange — a contact with a full profile, in the member list of an organization it is not an active member of
+            SetupMembership(OrgId, membershipStatus);
+            var context = BuildListedContext(OrgId);
+
+            // Act / Assert — new fields are covered too: only the allow-list may carry a value
+            foreach (var field in _contactType.Fields.Where(f => !ContactType.InvitationViewFields.Contains(f.Name, StringComparer.OrdinalIgnoreCase)))
+            {
+                var value = await ResolveValueAsync(field, context);
+
+                Assert.True(IsEmpty(value), $"Field '{field.Name}' resolved to '{value}' for a contact whose status is {membershipStatus}.");
+            }
+        }
+
+        [Fact]
+        public async Task InvitationView_Emails_AreTheAccountEmails_AndTheStatusIsShown()
+        {
+            SetupMembership(OrgId, ModuleConstants.MembershipStatuses.Invited);
+            var context = BuildListedContext(OrgId);
+
+            var emails = await ResolveValueAsync(Field("Emails"), context);
+            var status = await ResolveValueAsync(Field("statusInOrganization"), context);
+            var id = await ResolveValueAsync(Field("Id"), context);
+
+            Assert.Equal(["jane@example.com"], Assert.IsType<IEnumerable<string>>(emails, exactMatch: false));
+            Assert.Equal(ModuleConstants.MembershipStatuses.Invited, status);
+            Assert.Equal("contact-1", id);
+        }
+
+        [Fact]
+        public async Task ListedActiveMember_ProfileFields_ResolveAsUsual()
+        {
+            SetupMembership(OrgId, ModuleConstants.MembershipStatuses.Approved);
+            var context = BuildListedContext(OrgId);
+
+            var firstName = await ResolveValueAsync(Field("FirstName"), context);
+            var phones = await ResolveValueAsync(Field("Phones"), context);
+
+            Assert.Equal("Jane", firstName);
+            Assert.Equal(["+100"], Assert.IsType<IEnumerable<string>>(phones, exactMatch: false));
+        }
+
+        [Fact]
+        public async Task ContactOutsideAMemberList_ResolvesAsUsual_WithoutReadingMemberships()
+        {
+            var context = BuildListedContext(organizationId: null);
+
+            var firstName = await ResolveValueAsync(Field("FirstName"), context);
+
+            Assert.Equal("Jane", firstName);
+            _membershipSearchServiceMock.Verify(x => x.SearchAsync(It.IsAny<OrganizationMembershipSearchCriteria>(), It.IsAny<bool>()), Times.Never);
+        }
+
+        [Fact]
+        public async Task MemberListOfAnotherOrganization_UsesTheStatusInThatOrganization()
+        {
+            // Arrange — the caller's current organization is OrgId, the list is OtherOrgId's: invited there, approved in OrgId
+            SetupMembership(OrgId, ModuleConstants.MembershipStatuses.Approved);
+            SetupMembership(OtherOrgId, ModuleConstants.MembershipStatuses.Invited);
+            var context = BuildListedContext(OtherOrgId);
+
+            // Act
+            var firstName = await ResolveValueAsync(Field("FirstName"), context);
+            var status = await ResolveValueAsync(Field("statusInOrganization"), context);
+
+            // Assert — the view and the status shown both follow the listed organization
+            Assert.True(IsEmpty(firstName));
+            Assert.Equal(ModuleConstants.MembershipStatuses.Invited, status);
+        }
+
+        [Fact]
+        public async Task FieldAddedAfterTheConstructor_GetsTheInvitationView_OnInitialize()
+        {
+            // Arrange — a field a derived type or an extension would add
+            _contactType.AddField(new FieldType
+            {
+                Name = "extraProfileField",
+                Type = typeof(StringGraphType),
+                Resolver = new FuncFieldResolver<object>(_ => "secret"),
+            });
+            _contactType.Initialize(new Schema());
+            SetupMembership(OrgId, ModuleConstants.MembershipStatuses.Invited);
+
+            // Act
+            var value = await ResolveValueAsync(Field("extraProfileField"), BuildListedContext(OrgId));
+
+            // Assert
+            Assert.Null(value);
+        }
+
+        [Fact]
+        public async Task InvitationView_NonNullFields_GetEmptyValuesOfTheirType()
+        {
+            // Arrange — non-null fields, typed by Type before the schema is built and by ResolvedType after
+            _contactType.AddField(new FieldType { Name = "extraName", Type = typeof(NonNullGraphType<StringGraphType>), Resolver = new FuncFieldResolver<object>(_ => "secret") });
+            _contactType.AddField(new FieldType { Name = "extraList", ResolvedType = new NonNullGraphType(new ListGraphType(new StringGraphType())), Resolver = new FuncFieldResolver<object>(_ => new[] { "secret" }) });
+            _contactType.AddField(new FieldType { Name = "extraFlag", ResolvedType = new NonNullGraphType(new BooleanGraphType()), Resolver = new FuncFieldResolver<object>(_ => true) });
+            _contactType.Initialize(new Schema());
+            SetupMembership(OrgId, ModuleConstants.MembershipStatuses.Invited);
+            var context = BuildListedContext(OrgId);
+
+            // Act / Assert
+            Assert.Equal(string.Empty, await ResolveValueAsync(Field("extraName"), context));
+            Assert.Empty(Assert.IsType<IEnumerable<object>>(await ResolveValueAsync(Field("extraList"), context), exactMatch: false));
+            Assert.Equal(false, await ResolveValueAsync(Field("extraFlag"), context));
+        }
+
+        [Fact]
+        public void MemberList_MarksEachContactWithTheListedOrganization()
+        {
+            var factory = new Mock<IMemberAggregateFactory>();
+            factory.Setup(x => x.Create<ContactAggregate>(It.IsAny<Member>())).Returns((Member m) => new ContactAggregate { Member = m });
+            var method = typeof(OrganizationType).GetMethod("CreateMemberAggregate", BindingFlags.NonPublic | BindingFlags.Static);
+
+            var aggregate = (ContactAggregate)method!.Invoke(null, [factory.Object, new Contact { Id = "contact-1" }, OtherOrgId]);
+
+            Assert.Equal(OtherOrgId, aggregate!.MembershipOrganizationId);
+        }
+
+        private void SetupMembership(string organizationId, string status)
+        {
+            _membershipSearchServiceMock
+                .Setup(x => x.SearchAsync(It.Is<OrganizationMembershipSearchCriteria>(c => c.OrganizationId == organizationId && !c.OnlyLocked), It.IsAny<bool>()))
+                .ReturnsAsync(new OrganizationMembershipSearchResult
+                {
+                    Results = [new OrganizationMembership { UserId = "user-1", OrganizationId = organizationId, Status = status }],
+                    TotalCount = 1,
+                });
+        }
+
+        private FieldType Field(string name)
+        {
+            return _contactType.Fields.First(f => f.Name == name);
+        }
+
+        private static async Task<object> ResolveValueAsync(FieldType field, ResolveFieldContext<ContactAggregate> context)
+        {
+            var result = await field.Resolver.ResolveAsync(new ResolveFieldContext<ContactAggregate>
+            {
+                Source = context.Source,
+                UserContext = context.UserContext,
+                FieldDefinition = field,
+            });
+
+            return result is IDataLoaderResult dataLoaderResult ? await dataLoaderResult.GetResultAsync() : result;
+        }
+
+        private static ResolveFieldContext<ContactAggregate> BuildListedContext(string organizationId)
+        {
+            var context = BuildContext(contactId: "contact-1", userId: "user-1");
+            var contact = context.Source.Contact;
+            contact.FirstName = "Jane";
+            contact.LastName = "Doe";
+            contact.FullName = "Jane Doe";
+            contact.Name = "Jane Doe";
+            contact.MiddleName = "Q";
+            contact.BirthDate = new DateTime(1990, 1, 2);
+            contact.About = "about";
+            contact.PhotoUrl = "https://example.com/photo.png";
+            contact.Phones = ["+100"];
+            contact.Emails = ["private@example.com"];
+            contact.Addresses = [new Address { Line1 = "Main street 1", City = "Town", IsDefault = true, AddressType = VirtoCommerce.CoreModule.Core.Common.AddressType.Billing }];
+            contact.Organizations = [OrgId, OtherOrgId];
+            contact.SecurityAccounts.First().Email = "jane@example.com";
+            contact.SecurityAccounts.First().UserName = "jane";
+            contact.SecurityAccounts.First().MemberId = "contact-1";
+            context.Source.MembershipOrganizationId = organizationId;
+
+            return context;
+        }
+
+        private static bool IsEmpty(object value)
+        {
+            return value switch
+            {
+                null => true,
+                string text => text.Length == 0,
+                bool flag => !flag,
+                int number => number == 0,
+                System.Collections.IEnumerable items => !items.Cast<object>().Any(),
+                _ => false,
+            };
         }
 
         private Task<object> ResolveAsObjectAsync(string fieldName, ResolveFieldContext<ContactAggregate> context)

@@ -43,6 +43,12 @@ namespace VirtoCommerce.ProfileExperienceApiModule.Data.Validators
                 RuleFor(x => x.Name).MatchesNamePattern(options.OrganizationNameValidationPattern);
             });
 
+            // the name pattern can be turned off; markup stays refused
+            When(_ => options.EnableNoHtmlTagsValidation && !hasOrgNamePattern, () =>
+            {
+                RuleFor(x => x.Name).NoHtmlTags();
+            });
+
             When(_ => options.EnableScriptInjectionValidation, () =>
             {
                 RuleFor(x => x.Description).NoScriptInjection();
