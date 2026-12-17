@@ -7,7 +7,6 @@ using Microsoft.AspNetCore.Authorization;
 using VirtoCommerce.ProfileExperienceApiModule.Data.Services;
 using VirtoCommerce.Xapi.Core.BaseQueries;
 using VirtoCommerce.Xapi.Core.Extensions;
-using VirtoCommerce.Xapi.Core.Helpers;
 
 namespace VirtoCommerce.ProfileExperienceApiModule.Data.Commands;
 
@@ -34,12 +33,6 @@ public class AddAddressToFavoritesCommandBuilder : CommandBuilder<AddAddressToFa
     protected override AddAddressToFavoritesCommand GetRequest(IResolveFieldContext<object> context)
     {
         var request = base.GetRequest(context);
-
-        if (request is null)
-        {
-            throw new ExecutionError("The 'command' argument is required.") { Code = Constants.ValidationErrorCode };
-        }
-
         request.UserId = context.GetCurrentUserId();
         return request;
     }
