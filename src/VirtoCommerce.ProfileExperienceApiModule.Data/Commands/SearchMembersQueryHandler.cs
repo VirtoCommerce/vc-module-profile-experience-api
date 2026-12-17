@@ -41,7 +41,7 @@ namespace VirtoCommerce.ProfileExperienceApiModule.Data.Commands
                 var lockedOrgIds = await _organizationMembershipSearchService.GetLockedOrganizationIdsAsync(request.UserId);
                 if (lockedOrgIds.Count > 0)
                 {
-                    searchCriteria.ExcludedObjectIds = lockedOrgIds.ToArray();
+                    searchCriteria.ExcludedObjectIds = (searchCriteria.ExcludedObjectIds ?? []).Union(lockedOrgIds).ToArray();
                 }
             }
 
@@ -58,6 +58,10 @@ namespace VirtoCommerce.ProfileExperienceApiModule.Data.Commands
             result.Take = request.Take;
             result.Sort = request.Sort;
             result.ObjectIds = request.ObjectIds;
+            if (request.ExcludedObjectIds is { Count: > 0 })
+            {
+                result.ExcludedObjectIds = request.ExcludedObjectIds.ToArray();
+            }
             result.MemberId = request.MemberId;
 
             return result;

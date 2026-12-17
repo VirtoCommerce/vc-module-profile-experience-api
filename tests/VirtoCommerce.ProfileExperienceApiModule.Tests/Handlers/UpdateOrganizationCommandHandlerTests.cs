@@ -48,7 +48,7 @@ namespace VirtoCommerce.ProfileExperienceApiModule.Tests.Handlers
             command.Emails = ["org@example.com"];
             foreach (var address in command.Addresses)
             {
-                address.Email = "address@example.com";
+                address.MakeValid();
             }
 
             // Act

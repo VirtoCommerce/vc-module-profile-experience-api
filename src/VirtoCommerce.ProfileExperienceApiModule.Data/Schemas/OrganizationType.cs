@@ -178,58 +178,101 @@ public class OrganizationType : MemberBaseType<OrganizationAggregate>
         query.DeepSearch = false;
 
         var mediator = context.GetMediator();
-        var storeId = context.GetArgument<string>("storeId");
-        var cultureName = context.GetArgument<string>("cultureName");
 
-        var roleIds = context.GetArgument<IList<string>>("roleIds");
-        if (roleIds is { Count: > 0 })
+        if (!TryApplyIdFilter(query, await GetRoleFilterAsync(context, mediator, orgId)) ||
+            !TryApplyIdFilter(query, await GetStatusFilterAsync(context, mediator, orgId)))
         {
-            var roleFilter = await mediator.Send(new ResolveOrganizationRoleFilterQuery
-            {
-                OrganizationId = orgId,
-                RoleIds = roleIds,
-                StoreId = storeId,
-                CultureName = cultureName,
-            });
-
-            if (roleFilter.FilterRequired)
-            {
-                if (roleFilter.Ids.Count == 0)
-                {
-                    return new PagedConnection<ContactAggregate>([], query.Skip, query.Take, 0);
-                }
-
-                query.ObjectIds = IntersectObjectIds(query.ObjectIds, roleFilter.Ids);
-            }
+            return new PagedConnection<ContactAggregate>([], query.Skip, query.Take, 0);
         }
 
-        var statuses = context.GetArgument<IList<string>>("statuses");
-        if (statuses is { Count: > 0 })
-        {
-            var statusFilter = await mediator.Send(new ResolveOrganizationStatusFilterQuery
-            {
-                OrganizationId = orgId,
-                Statuses = statuses,
-                StoreId = storeId,
-                CultureName = cultureName,
-            });
-
-            if (statusFilter.FilterRequired)
-            {
-                if (statusFilter.Ids.Count == 0)
-                {
-                    return new PagedConnection<ContactAggregate>([], query.Skip, query.Take, 0);
-                }
-
-                query.ObjectIds = IntersectObjectIds(query.ObjectIds, statusFilter.Ids);
-            }
-        }
+        query.ExcludedObjectIds = await GetInvitationSearchExclusionsAsync(mediator, orgId, query.Keyword);
 
         var response = await mediator.Send(query);
 
         return new PagedConnection<ContactAggregate>(
-            response.Results.Select(x => factory.Create<ContactAggregate>(x)), query.Skip, query.Take,
-            response.TotalCount);
+            response.Results.Select(x => CreateMemberAggregate(factory, x, orgId)), query.Skip, query.Take, response.TotalCount);
+    }
+
+    private static async Task<ContactIdFilterResult> GetRoleFilterAsync(IResolveConnectionContext<OrganizationAggregate> context, IMediator mediator, string organizationId)
+    {
+        var roleIds = context.GetArgument<IList<string>>("roleIds");
+        if (roleIds is not { Count: > 0 })
+        {
+            return null;
+        }
+
+        return await mediator.Send(new ResolveOrganizationRoleFilterQuery
+        {
+            OrganizationId = organizationId,
+            RoleIds = roleIds,
+            StoreId = context.GetArgument<string>("storeId"),
+            CultureName = context.GetArgument<string>("cultureName"),
+        });
+    }
+
+    private static async Task<ContactIdFilterResult> GetStatusFilterAsync(IResolveConnectionContext<OrganizationAggregate> context, IMediator mediator, string organizationId)
+    {
+        var statuses = context.GetArgument<IList<string>>("statuses");
+        if (statuses is not { Count: > 0 })
+        {
+            return null;
+        }
+
+        return await mediator.Send(new ResolveOrganizationStatusFilterQuery
+        {
+            OrganizationId = organizationId,
+            Statuses = statuses,
+            StoreId = context.GetArgument<string>("storeId"),
+            CultureName = context.GetArgument<string>("cultureName"),
+        });
+    }
+
+    // Narrows the query to the filter's contacts; false when the filter leaves none
+    private static bool TryApplyIdFilter(SearchContactsQuery query, ContactIdFilterResult filter)
+    {
+        if (filter is not { FilterRequired: true })
+        {
+            return true;
+        }
+
+        if (filter.Ids.Count == 0)
+        {
+            return false;
+        }
+
+        query.ObjectIds = IntersectObjectIds(query.ObjectIds, filter.Ids);
+
+        return true;
+    }
+
+    // Invited, rejected and removed members show only their invitation view, so the search phrase
+    // must not find them by the profile values the list hides
+    private static async Task<IList<string>> GetInvitationSearchExclusionsAsync(IMediator mediator, string organizationId, string keyword)
+    {
+        if (string.IsNullOrWhiteSpace(keyword))
+        {
+            return null;
+        }
+
+        var exclusions = await mediator.Send(new ResolveInvitationSearchExclusionsQuery
+        {
+            OrganizationId = organizationId,
+            Keyword = keyword,
+        });
+
+        return exclusions.FilterRequired ? exclusions.Ids : null;
+    }
+
+    // A contact of the organization's member list: invited, rejected or removed people are shown by their invitation data
+    private static ContactAggregate CreateMemberAggregate(IMemberAggregateFactory factory, Member member, string organizationId)
+    {
+        var aggregate = factory.Create<ContactAggregate>(member);
+        if (aggregate != null)
+        {
+            aggregate.MembershipOrganizationId = organizationId;
+        }
+
+        return aggregate;
     }
 
     private static IDataLoaderResult<string> ResolveMyStatusInOrganization(

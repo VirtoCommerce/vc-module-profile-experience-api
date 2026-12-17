@@ -57,7 +57,7 @@ namespace VirtoCommerce.ProfileExperienceApiModule.Tests.Handlers
             command.PhotoUrl = "https://example.com/photo.png";
             foreach (var address in command.Addresses)
             {
-                address.Email = "address@example.com";
+                address.MakeValid();
             }
 
             // Act
