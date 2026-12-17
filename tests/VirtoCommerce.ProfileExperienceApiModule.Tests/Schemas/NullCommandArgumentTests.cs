@@ -86,6 +86,16 @@ namespace VirtoCommerce.ProfileExperienceApiModule.Tests.Schemas
             Assert.Equal(Constants.ValidationErrorCode, error.Code);
         }
 
+        [Fact]
+        public async Task SendPasswordResetEmail_NullCommand_ThrowsValidationError()
+        {
+            var builder = new TestSendPasswordResetEmailCommandBuilder(_authorizationServiceMock.Object);
+
+            var error = await Assert.ThrowsAsync<ExecutionError>(() => builder.InvokeResolve(BuildBuilderContext()));
+
+            Assert.Equal(Constants.ValidationErrorCode, error.Code);
+        }
+
         private static ResolveFieldContext<object> BuildBuilderContext() =>
             new()
             {
@@ -114,6 +124,12 @@ namespace VirtoCommerce.ProfileExperienceApiModule.Tests.Schemas
 
         private sealed class TestRemoveAddressFromFavoritesCommandBuilder(IAuthorizationService authorizationService, IProfileAuthorizationService profileAuthorizationService)
             : RemoveAddressFromFavoritesCommandBuilder(authorizationService, profileAuthorizationService)
+        {
+            public Task InvokeResolve(IResolveFieldContext<object> context) => Resolve(context);
+        }
+
+        private sealed class TestSendPasswordResetEmailCommandBuilder(IAuthorizationService authorizationService)
+            : SendPasswordResetEmailCommandBuilder(authorizationService)
         {
             public Task InvokeResolve(IResolveFieldContext<object> context) => Resolve(context);
         }
