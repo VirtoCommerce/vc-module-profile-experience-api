@@ -17,9 +17,6 @@ using Xunit;
 
 namespace VirtoCommerce.ProfileExperienceApiModule.Tests.Schemas
 {
-    /// <summary>
-    /// VCST-7351: a null command reaches the resolvers, because a nullable variable with a default value is accepted in a non-null position.
-    /// </summary>
     public class NullCommandArgumentTests
     {
         private readonly Mock<IAuthorizationService> _authorizationServiceMock = new(MockBehavior.Strict);

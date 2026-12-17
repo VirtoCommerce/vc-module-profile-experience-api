@@ -722,7 +722,6 @@ namespace VirtoCommerce.ProfileExperienceApiModule.Data.Schemas
             return user != null;
         }
 
-        // An exception without failures has nothing to name, so it keeps the default error
         private static T GetCommand<T>(IResolveFieldContext context) where T : class
         {
             var type = GenericTypeHelper.GetActualType<T>();
@@ -731,6 +730,7 @@ namespace VirtoCommerce.ProfileExperienceApiModule.Data.Schemas
                 ?? throw new ExecutionError($"The '{_commandName}' argument is required.") { Code = Constants.ValidationErrorCode };
         }
 
+        // An exception without failures has nothing to name, so it keeps the default error
         private static async Task<TResult> SendCommandAsync<TResult>(IResolveFieldContext context, IRequest<TResult> command)
         {
             try
