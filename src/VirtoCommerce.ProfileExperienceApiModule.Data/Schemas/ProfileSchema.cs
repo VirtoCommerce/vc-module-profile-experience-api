@@ -166,13 +166,14 @@ namespace VirtoCommerce.ProfileExperienceApiModule.Data.Schemas
                 Type = GraphTypeExtensionHelper.GetActualType<AddressDuplicatedResultType>(),
                 Resolver = new FuncFieldResolver<object>(async context =>
                 {
-                    var result = await context.GetMediator().Send(new CheckDuplicateAddressQuery
+                    var query = new CheckDuplicateAddressQuery
                     {
                         MemberId = context.GetArgument<string>("memberId"),
                         Address = context.GetArgument<MemberAddress>("address"),
-                    });
+                    };
+                    await CheckAuthAsync(context, query);
 
-                    return result;
+                    return await context.GetMediator().Send(query);
                 })
             });
 
