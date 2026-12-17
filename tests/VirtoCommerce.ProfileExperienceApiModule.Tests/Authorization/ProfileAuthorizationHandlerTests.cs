@@ -741,7 +741,7 @@ namespace VirtoCommerce.ProfileExperienceApiModule.Tests.Authorization
             var query = new CheckDuplicateAddressQuery { MemberId = ContactId, Address = new MemberAddress() };
 
             // Act
-            var authContext = await HandleAsync(query, OrgClaim(OrgId));
+            var authContext = await HandleAsync(query);
 
             // Assert
             Assert.True(authContext.HasSucceeded);
