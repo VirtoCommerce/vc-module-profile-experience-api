@@ -26,9 +26,6 @@ using XapiModuleConstants = VirtoCommerce.Xapi.Core.ModuleConstants;
 
 namespace VirtoCommerce.ProfileExperienceApiModule.Tests.Schemas
 {
-    /// <summary>
-    /// VCST-7358: checkDuplicateAddress answers only a caller who is allowed to read the member.
-    /// </summary>
     public class CheckDuplicateAddressAuthorizationTests
     {
         private const string ForeignMemberId = "foreign-member";
