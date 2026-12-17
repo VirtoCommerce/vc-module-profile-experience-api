@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using GraphQL;
 using GraphQL.Types;
 using MediatR;
