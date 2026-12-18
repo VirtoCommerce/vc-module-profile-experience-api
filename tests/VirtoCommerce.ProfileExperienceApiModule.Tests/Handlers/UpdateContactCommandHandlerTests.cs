@@ -1,4 +1,6 @@
 using System.Collections.Generic;
+using System.Linq;
+using FluentValidation;
 using System.Threading;
 using System.Threading.Tasks;
 using AutoFixture;
@@ -105,6 +107,32 @@ namespace VirtoCommerce.ProfileExperienceApiModule.Tests.Handlers
             Assert.Equal("Johnny", contact.FirstName);
             Assert.Equal(["own-org"], contact.Organizations);
             Assert.Equal(["Regular"], contact.Groups);
+        }
+
+        [Fact]
+        public async Task Handle_MoreAddressesThanAllowedPerRequest_RejectsBeforeLoadingTheContact()
+        {
+            // The addresses sent replace the contact's address book
+            var aggregateRepositoryMock = new Mock<IContactAggregateRepository>();
+            var options = Options.Create(new InputValidationOptions());
+            var handler = new UpdateContactCommandHandler(
+                aggregateRepositoryMock.Object,
+                Mock.Of<IDynamicPropertyUpdaterService>(),
+                Mock.Of<ICustomerPreferenceService>(),
+                new NewContactValidator(options),
+                _mapper,
+                options);
+
+            var command = new UpdateContactCommand
+            {
+                Id = "contact-1",
+                Addresses = Enumerable.Range(0, 101).Select(i => new Address { Line1 = $"Street {i}" }).ToList(),
+            };
+
+            var exception = await Assert.ThrowsAsync<ValidationException>(() => handler.Handle(command, CancellationToken.None));
+
+            Assert.Equal("No more than 100 addresses can be saved at once.", exception.Errors.Single().ErrorMessage);
+            aggregateRepositoryMock.Verify(x => x.GetMemberAggregateRootByIdAsync<ContactAggregate>(It.IsAny<string>()), Times.Never);
         }
     }
 }
