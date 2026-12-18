@@ -228,8 +228,7 @@ namespace VirtoCommerce.ProfileExperienceApiModule.Data.Schemas
                             .Argument(GraphTypeExtensionHelper.GetActualComplexType<NonNullGraphType<InputUpdateMemberAddressType>>(), _commandName)
                             .ResolveAsync(async context =>
                             {
-                                var type = GenericTypeHelper.GetActualType<UpdateMemberAddressesCommand>();
-                                var command = (UpdateMemberAddressesCommand)context.GetArgument(type, _commandName);
+                                var command = GetCommand<UpdateMemberAddressesCommand>(context);
                                 await CheckAuthAsync(context, command);
                                 return await SendCommandAsync(context, command);
                             })
@@ -240,8 +239,7 @@ namespace VirtoCommerce.ProfileExperienceApiModule.Data.Schemas
                             .Argument(GraphTypeExtensionHelper.GetActualComplexType<NonNullGraphType<InputDeleteMemberAddressType>>(), _commandName)
                             .ResolveAsync(async context =>
                             {
-                                var type = GenericTypeHelper.GetActualType<DeleteMemberAddressesCommand>();
-                                var command = (DeleteMemberAddressesCommand)context.GetArgument(type, _commandName);
+                                var command = GetCommand<DeleteMemberAddressesCommand>(context);
                                 await CheckAuthAsync(context, command);
                                 return await context.GetMediator().Send(command);
                             })
@@ -252,8 +250,7 @@ namespace VirtoCommerce.ProfileExperienceApiModule.Data.Schemas
                             .Argument(GraphTypeExtensionHelper.GetActualComplexType<NonNullGraphType<InputUpdateOrganizationType>>(), _commandName)
                             .ResolveAsync(async context =>
                             {
-                                var type = GenericTypeHelper.GetActualType<UpdateOrganizationCommand>();
-                                var command = (UpdateOrganizationCommand)context.GetArgument(type, _commandName);
+                                var command = GetCommand<UpdateOrganizationCommand>(context);
                                 await CheckAuthAsync(context, command, ProfilePermissions.MyOrganizationEdit);
                                 return await SendCommandAsync(context, command);
                             })
@@ -264,8 +261,7 @@ namespace VirtoCommerce.ProfileExperienceApiModule.Data.Schemas
                             .Argument(GraphTypeExtensionHelper.GetActualComplexType<NonNullGraphType<InputRemoveMemberFromOrganizationType>>(), _commandName)
                             .ResolveAsync(async context =>
                             {
-                                var type = GenericTypeHelper.GetActualType<RemoveMemberFromOrganizationCommand>();
-                                var command = (RemoveMemberFromOrganizationCommand)context.GetArgument(type, _commandName);
+                                var command = GetCommand<RemoveMemberFromOrganizationCommand>(context);
                                 await CheckAuthAsync(context, command, ProfilePermissions.MyOrganizationEdit);
                                 return await context.GetMediator().Send(command);
                             })
@@ -276,8 +272,7 @@ namespace VirtoCommerce.ProfileExperienceApiModule.Data.Schemas
                             .Argument(GraphTypeExtensionHelper.GetActualComplexType<NonNullGraphType<InputRequestRegistrationType>>(), _commandName)
                             .ResolveAsync(async context =>
                             {
-                                var type = GenericTypeHelper.GetActualType<RegisterRequestCommand>();
-                                var command = (RegisterRequestCommand)context.GetArgument(type, _commandName);
+                                var command = GetCommand<RegisterRequestCommand>(context);
                                 return await context.GetMediator().Send(command);
                             })
                             .FieldType);
@@ -287,8 +282,7 @@ namespace VirtoCommerce.ProfileExperienceApiModule.Data.Schemas
                             .Argument(GraphTypeExtensionHelper.GetActualComplexType<NonNullGraphType<InputUpdateContactType>>(), _commandName)
                             .ResolveAsync(async context =>
                             {
-                                var type = GenericTypeHelper.GetActualType<UpdateContactCommand>();
-                                var command = (UpdateContactCommand)context.GetArgument(type, _commandName);
+                                var command = GetCommand<UpdateContactCommand>(context);
                                 command.UserId = context.GetCurrentUserId();
                                 command.OrganizationId = context.GetCurrentOrganizationId();
                                 await CheckAuthAsync(context, command);
@@ -302,8 +296,7 @@ namespace VirtoCommerce.ProfileExperienceApiModule.Data.Schemas
                           .Argument(GraphTypeExtensionHelper.GetActualComplexType<NonNullGraphType<InputUpdatePersonalDataType>>(), _commandName)
                           .ResolveAsync(async context =>
                           {
-                              var type = GenericTypeHelper.GetActualType<UpdatePersonalDataCommand>();
-                              var command = (UpdatePersonalDataCommand)context.GetArgument(type, _commandName);
+                              var command = GetCommand<UpdatePersonalDataCommand>(context);
                               await CheckAuthAsync(context, command);
                               return await SendCommandAsync(context, command);
                           })
@@ -314,8 +307,7 @@ namespace VirtoCommerce.ProfileExperienceApiModule.Data.Schemas
                         .Argument(GraphTypeExtensionHelper.GetActualComplexType<NonNullGraphType<InputUpdateMemberDynamicPropertiesType>>(), _commandName)
                         .ResolveAsync(async context =>
                         {
-                            var type = GenericTypeHelper.GetActualType<UpdateMemberDynamicPropertiesCommand>();
-                            var command = (UpdateMemberDynamicPropertiesCommand)context.GetArgument(type, _commandName);
+                            var command = GetCommand<UpdateMemberDynamicPropertiesCommand>(context);
                             // The caller's own member only; the back office changes other members through the platform REST API
                             await CheckAuthAsync(context, command);
 
@@ -328,8 +320,7 @@ namespace VirtoCommerce.ProfileExperienceApiModule.Data.Schemas
                         .Argument(GraphTypeExtensionHelper.GetActualType<InputSendVerifyEmailType>(), _commandName)
                         .ResolveAsync(async context =>
                         {
-                            var type = GenericTypeHelper.GetActualType<SendVerifyEmailCommand>();
-                            var command = (SendVerifyEmailCommand)context.GetArgument(type, _commandName);
+                            var command = GetCommand<SendVerifyEmailCommand>(context);
 
                             if (context.IsAuthenticated())
                             {
@@ -346,8 +337,7 @@ namespace VirtoCommerce.ProfileExperienceApiModule.Data.Schemas
                         .Argument(GraphTypeExtensionHelper.GetActualComplexType<NonNullGraphType<InputConfirmEmailType>>(), _commandName)
                         .ResolveAsync(async context =>
                         {
-                            var type = GenericTypeHelper.GetActualType<ConfirmEmailCommand>();
-                            var command = (ConfirmEmailCommand)context.GetArgument(type, _commandName);
+                            var command = GetCommand<ConfirmEmailCommand>(context);
 
                             return await context.GetMediator().Send(command);
                         })
@@ -358,8 +348,7 @@ namespace VirtoCommerce.ProfileExperienceApiModule.Data.Schemas
                         .Argument(GraphTypeExtensionHelper.GetActualComplexType<InputResetPasswordByTokenType>(), _commandName)
                         .ResolveAsync(async context =>
                         {
-                            var type = GenericTypeHelper.GetActualType<ResetPasswordByTokenCommand>();
-                            var command = (ResetPasswordByTokenCommand)context.GetArgument(type, _commandName);
+                            var command = GetCommand<ResetPasswordByTokenCommand>(context);
 
                             return await context.GetMediator().Send(command);
                         })
@@ -370,8 +359,7 @@ namespace VirtoCommerce.ProfileExperienceApiModule.Data.Schemas
                         .Argument(GraphTypeExtensionHelper.GetActualComplexType<InputChangePasswordType>(), _commandName)
                         .ResolveAsync(async context =>
                         {
-                            var type = GenericTypeHelper.GetActualType<ChangePasswordCommand>();
-                            var command = (ChangePasswordCommand)context.GetArgument(type, _commandName);
+                            var command = GetCommand<ChangePasswordCommand>(context);
                             await CheckAuthAsync(context, command, checkPasswordExpired: false);
 
                             command.SessionGroupId = context.User.FindFirstValue(OpenIddictConstants.Claims.Private.AuthorizationId);
@@ -385,8 +373,7 @@ namespace VirtoCommerce.ProfileExperienceApiModule.Data.Schemas
                         .Argument(GraphTypeExtensionHelper.GetActualComplexType<NonNullGraphType<InputLockUnlockOrganizationContactType>>(), _commandName)
                         .ResolveAsync(async context =>
                         {
-                            var type = GenericTypeHelper.GetActualType<LockOrganizationContactCommand>();
-                            var command = (LockOrganizationContactCommand)context.GetArgument(type, _commandName);
+                            var command = GetCommand<LockOrganizationContactCommand>(context);
                             command.OrganizationId = context.GetCurrentOrganizationId();
                             await CheckAuthAsync(context, command, ProfilePermissions.MyOrganizationEdit);
                             return await context.GetMediator().Send(command);
@@ -398,8 +385,7 @@ namespace VirtoCommerce.ProfileExperienceApiModule.Data.Schemas
                         .Argument(GraphTypeExtensionHelper.GetActualComplexType<NonNullGraphType<InputLockUnlockOrganizationContactType>>(), _commandName)
                         .ResolveAsync(async context =>
                         {
-                            var type = GenericTypeHelper.GetActualType<UnlockOrganizationContactCommand>();
-                            var command = (UnlockOrganizationContactCommand)context.GetArgument(type, _commandName);
+                            var command = GetCommand<UnlockOrganizationContactCommand>(context);
                             command.OrganizationId = context.GetCurrentOrganizationId();
                             await CheckAuthAsync(context, command, ProfilePermissions.MyOrganizationEdit);
                             return await context.GetMediator().Send(command);
@@ -435,8 +421,7 @@ namespace VirtoCommerce.ProfileExperienceApiModule.Data.Schemas
                         .Argument(GraphTypeExtensionHelper.GetActualComplexType<NonNullGraphType<InputInviteUserType>>(), _commandName)
                         .ResolveAsync(async context =>
                         {
-                            var type = GenericTypeHelper.GetActualType<InviteUserCommand>();
-                            var command = (InviteUserCommand)context.GetArgument(type, _commandName);
+                            var command = GetCommand<InviteUserCommand>(context);
                             await CheckAuthAsync(context, command, ProfilePermissions.MyOrganizationUserInvite);
                             return await context.GetMediator().Send(command);
                         })
@@ -447,8 +432,7 @@ namespace VirtoCommerce.ProfileExperienceApiModule.Data.Schemas
                         .Argument(GraphTypeExtensionHelper.GetActualComplexType<NonNullGraphType<InputAcceptRejectOrganizationInviteType>>(), _commandName)
                         .ResolveAsync(async context =>
                         {
-                            var type = GenericTypeHelper.GetActualType<AcceptOrganizationInviteCommand>();
-                            var command = (AcceptOrganizationInviteCommand)context.GetArgument(type, _commandName);
+                            var command = GetCommand<AcceptOrganizationInviteCommand>(context);
                             command.UserId = context.GetCurrentUserId();
                             await CheckAuthAsync(context, command);
                             return await context.GetMediator().Send(command);
@@ -460,8 +444,7 @@ namespace VirtoCommerce.ProfileExperienceApiModule.Data.Schemas
                         .Argument(GraphTypeExtensionHelper.GetActualComplexType<NonNullGraphType<InputAcceptRejectOrganizationInviteType>>(), _commandName)
                         .ResolveAsync(async context =>
                         {
-                            var type = GenericTypeHelper.GetActualType<RejectOrganizationInviteCommand>();
-                            var command = (RejectOrganizationInviteCommand)context.GetArgument(type, _commandName);
+                            var command = GetCommand<RejectOrganizationInviteCommand>(context);
                             command.UserId = context.GetCurrentUserId();
                             await CheckAuthAsync(context, command);
                             return await context.GetMediator().Send(command);
@@ -473,8 +456,7 @@ namespace VirtoCommerce.ProfileExperienceApiModule.Data.Schemas
                         .Argument(GraphTypeExtensionHelper.GetActualComplexType<NonNullGraphType<InputRevokeOrganizationInviteType>>(), _commandName)
                         .ResolveAsync(async context =>
                         {
-                            var type = GenericTypeHelper.GetActualType<RevokeOrganizationInviteCommand>();
-                            var command = (RevokeOrganizationInviteCommand)context.GetArgument(type, _commandName);
+                            var command = GetCommand<RevokeOrganizationInviteCommand>(context);
                             command.OrganizationId = context.GetCurrentOrganizationId();
                             await CheckAuthAsync(context, command, ProfilePermissions.MyOrganizationEdit);
                             return await context.GetMediator().Send(command);
@@ -486,8 +468,7 @@ namespace VirtoCommerce.ProfileExperienceApiModule.Data.Schemas
                         .Argument(GraphTypeExtensionHelper.GetActualComplexType<NonNullGraphType<InputResendOrganizationInviteType>>(), _commandName)
                         .ResolveAsync(async context =>
                         {
-                            var type = GenericTypeHelper.GetActualType<ResendOrganizationInviteCommand>();
-                            var command = (ResendOrganizationInviteCommand)context.GetArgument(type, _commandName);
+                            var command = GetCommand<ResendOrganizationInviteCommand>(context);
                             command.OrganizationId = context.GetCurrentOrganizationId();
                             await CheckAuthAsync(context, command, ProfilePermissions.MyOrganizationEdit);
                             return await context.GetMediator().Send(command);
@@ -522,8 +503,7 @@ namespace VirtoCommerce.ProfileExperienceApiModule.Data.Schemas
                         .Argument(GraphTypeExtensionHelper.GetActualComplexType<NonNullGraphType<InputRegisterByInvitationType>>(), _commandName)
                         .ResolveAsync(async context =>
                         {
-                            var type = GenericTypeHelper.GetActualType<RegisterByInvitationCommand>();
-                            var command = (RegisterByInvitationCommand)context.GetArgument(type, _commandName);
+                            var command = GetCommand<RegisterByInvitationCommand>(context);
                             return await context.GetMediator().Send(command);
                         })
                         .FieldType);
@@ -533,8 +513,7 @@ namespace VirtoCommerce.ProfileExperienceApiModule.Data.Schemas
                         .Argument(GraphTypeExtensionHelper.GetActualComplexType<NonNullGraphType<InputChangeOrganizationContactRoleType>>(), _commandName)
                         .ResolveAsync(async context =>
                         {
-                            var type = GenericTypeHelper.GetActualType<ChangeOrganizationContactRoleCommand>();
-                            var command = (ChangeOrganizationContactRoleCommand)context.GetArgument(type, _commandName);
+                            var command = GetCommand<ChangeOrganizationContactRoleCommand>(context);
                             command.OrganizationId = context.GetCurrentOrganizationId();
                             await CheckAuthAsync(context, command, ProfilePermissions.MyOrganizationEdit);
                             return await context.GetMediator().Send(command);
@@ -741,6 +720,14 @@ namespace VirtoCommerce.ProfileExperienceApiModule.Data.Schemas
             var user = await signInManager.UserManager.FindByIdAsync(userId);
 
             return user != null;
+        }
+
+        private static T GetCommand<T>(IResolveFieldContext context) where T : class
+        {
+            var type = GenericTypeHelper.GetActualType<T>();
+
+            return (T)context.GetArgument(type, _commandName)
+                ?? throw new ExecutionError($"The '{_commandName}' argument is required.") { Code = Constants.ValidationErrorCode };
         }
 
         // An exception without failures has nothing to name, so it keeps the default error
