@@ -144,6 +144,18 @@ namespace VirtoCommerce.ProfileExperienceApiModule.Tests.Handlers
             exception.Errors.Single().ErrorCode.Should().Be(ModuleConstants.ValidationErrorCodes.TooManyAddresses);
         }
 
+        [Fact]
+        public async Task Handle_SeveralNewAddressesWithoutKeys_SavesEveryOne()
+        {
+            var aggregate = SetupMember(CreateAddresses(1, "Old"));
+            var newAddresses = CreateAddresses(3, "New");
+            newAddresses.ForEach(x => x.Key = null);
+
+            await CreateHandler().Handle(new UpdateMemberAddressesCommand(MemberId, newAddresses), CancellationToken.None);
+
+            aggregate.Member.Addresses.Select(x => x.Line1).Should().Equal("Old street 0", "New street 0", "New street 1", "New street 2");
+        }
+
         private ContactAggregate SetupMember(List<Address> addresses)
         {
             var aggregate = new ContactAggregate { Member = new Contact { Addresses = addresses } };
