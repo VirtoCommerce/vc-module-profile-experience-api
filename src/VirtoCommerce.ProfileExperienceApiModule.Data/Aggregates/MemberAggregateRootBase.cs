@@ -19,7 +19,8 @@ namespace VirtoCommerce.ProfileExperienceApiModule.Data.Aggregates
         {
             foreach (var address in addresses)
             {
-                var addressForReplacement = Member.Addresses.FirstOrDefault(x => x.Key == address.Key);
+                // An address without a key is new: it must not replace another new address of the same request
+                var addressForReplacement = address.Key == null ? null : Member.Addresses.FirstOrDefault(x => x.Key == address.Key);
 
                 if (addressForReplacement != null)
                 {
