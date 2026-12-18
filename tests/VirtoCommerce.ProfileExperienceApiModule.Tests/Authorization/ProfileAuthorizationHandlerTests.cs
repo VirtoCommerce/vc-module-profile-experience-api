@@ -13,6 +13,8 @@ using VirtoCommerce.ProfileExperienceApiModule.Data.Aggregates.Organization;
 using VirtoCommerce.ProfileExperienceApiModule.Data.Aggregates.Vendor;
 using VirtoCommerce.ProfileExperienceApiModule.Data.Authorization;
 using VirtoCommerce.ProfileExperienceApiModule.Data.Commands;
+using VirtoCommerce.ProfileExperienceApiModule.Data.Models;
+using VirtoCommerce.ProfileExperienceApiModule.Data.Queries;
 using Xunit;
 
 namespace VirtoCommerce.ProfileExperienceApiModule.Tests.Authorization
@@ -616,11 +618,11 @@ namespace VirtoCommerce.ProfileExperienceApiModule.Tests.Authorization
         private static Claim InviteClaim() =>
             new(PlatformConstants.Security.Claims.PermissionClaimType, ProfileExperienceApiModule.Data.ModuleConstants.Security.Permissions.MyOrganizationUserInvite);
 
-        private void SetupContact(string id, Contact contact)
+        private void SetupContact(string id, Member member)
         {
             _memberServiceMock
                 .Setup(x => x.GetByIdAsync(id, MemberResponseGroup.Default.ToString()))
-                .ReturnsAsync(contact);
+                .ReturnsAsync(member);
         }
 
 
@@ -712,6 +714,79 @@ namespace VirtoCommerce.ProfileExperienceApiModule.Tests.Authorization
 
             // Act
             await CreateHandler().HandleAsync(authContext);
+
+            // Assert
+            Assert.False(authContext.HasSucceeded);
+        }
+
+        [Fact]
+        public async Task CheckDuplicateAddress_Anonymous_Fails()
+        {
+            // Arrange
+            var query = new CheckDuplicateAddressQuery { MemberId = ContactId, Address = new MemberAddress() };
+            var authContext = new AuthorizationHandlerContext([new ProfileAuthorizationRequirement()], new ClaimsPrincipal(new ClaimsIdentity()), query);
+
+            // Act
+            await CreateHandler().HandleAsync(authContext);
+
+            // Assert
+            Assert.False(authContext.HasSucceeded);
+        }
+
+        [Fact]
+        public async Task CheckDuplicateAddress_OwnContact_Succeeds()
+        {
+            // Arrange
+            SetupCurrentContact(new Contact { Id = ContactId, Organizations = [OrgId] });
+            var query = new CheckDuplicateAddressQuery { MemberId = ContactId, Address = new MemberAddress() };
+
+            // Act
+            var authContext = await HandleAsync(query);
+
+            // Assert
+            Assert.True(authContext.HasSucceeded);
+        }
+
+        [Fact]
+        public async Task CheckDuplicateAddress_ContactOfAnotherOrganization_Fails()
+        {
+            // Arrange
+            SetupCurrentContact(new Contact { Id = ContactId, Organizations = [OrgId] });
+            SetupContact(OtherContactId, new Contact { Id = OtherContactId, Organizations = ["foreign-org"] });
+            var query = new CheckDuplicateAddressQuery { MemberId = OtherContactId, Address = new MemberAddress() };
+
+            // Act
+            var authContext = await HandleAsync(query, OrgClaim(OrgId));
+
+            // Assert
+            Assert.False(authContext.HasSucceeded);
+        }
+
+        [Fact]
+        public async Task CheckDuplicateAddress_CurrentOrganization_Succeeds()
+        {
+            // Arrange
+            SetupCurrentContact(new Contact { Id = ContactId, Organizations = [OrgId] });
+            SetupContact(OrgId, new Organization { Id = OrgId });
+            var query = new CheckDuplicateAddressQuery { MemberId = OrgId, Address = new MemberAddress() };
+
+            // Act
+            var authContext = await HandleAsync(query, OrgClaim(OrgId));
+
+            // Assert
+            Assert.True(authContext.HasSucceeded);
+        }
+
+        [Fact]
+        public async Task CheckDuplicateAddress_OrganizationOtherThanCurrent_Fails()
+        {
+            // Arrange
+            SetupCurrentContact(new Contact { Id = ContactId, Organizations = [OrgId] });
+            SetupContact("foreign-org", new Organization { Id = "foreign-org" });
+            var query = new CheckDuplicateAddressQuery { MemberId = "foreign-org", Address = new MemberAddress() };
+
+            // Act
+            var authContext = await HandleAsync(query, OrgClaim(OrgId));
 
             // Assert
             Assert.False(authContext.HasSucceeded);
