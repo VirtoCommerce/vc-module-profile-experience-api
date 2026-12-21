@@ -1,6 +1,7 @@
 using System;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.Extensions.DependencyInjection;
 using VirtoCommerce.Platform.Core.Common;
 using VirtoCommerce.Platform.Core.Security;
 
@@ -10,15 +11,15 @@ namespace VirtoCommerce.ProfileExperienceApiModule.Data.Services
     {
         private readonly Func<UserManager<ApplicationUser>> _userManagerFactory;
         private readonly Func<RoleManager<Role>> _roleManagerFactory;
-        private readonly IUserLockoutService _userLockoutService;
+        private readonly Func<(IUserLockoutService LockoutService, IServiceScope Scope)> _userLockoutServiceFactory;
 
         public AccountsService(Func<UserManager<ApplicationUser>> userManagerFactory,
             Func<RoleManager<Role>> roleManagerFactory,
-            IUserLockoutService userLockoutService)
+            Func<(IUserLockoutService LockoutService, IServiceScope Scope)> userLockoutServiceFactory)
         {
             _userManagerFactory = userManagerFactory;
             _roleManagerFactory = roleManagerFactory;
-            _userLockoutService = userLockoutService;
+            _userLockoutServiceFactory = userLockoutServiceFactory;
         }
 
         public async Task<IdentityResult> CreateAccountAsync(ApplicationUser account)
@@ -73,7 +74,11 @@ namespace VirtoCommerce.ProfileExperienceApiModule.Data.Services
             var user = await userManager.FindByIdAsync(id);
             if (user != null)
             {
-                result = await _userLockoutService.LockAsync(user);
+                var (lockoutService, scope) = _userLockoutServiceFactory();
+                using (scope)
+                {
+                    result = await lockoutService.LockAsync(user);
+                }
             }
 
             return result;
@@ -86,9 +91,13 @@ namespace VirtoCommerce.ProfileExperienceApiModule.Data.Services
             var result = default(IdentityResult);
 
             var user = await userManager.FindByIdAsync(id);
-            if (user != null && user.LockoutEnd != null)
+            if (user != null)
             {
-                result = await _userLockoutService.UnlockAsync(user);
+                var (lockoutService, scope) = _userLockoutServiceFactory();
+                using (scope)
+                {
+                    result = await lockoutService.UnlockAsync(user);
+                }
             }
 
             return result;
