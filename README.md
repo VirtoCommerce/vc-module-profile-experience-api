@@ -33,7 +33,9 @@ The module includes server-side input validation to prevent stored XSS attacks. 
       "NameValidationPattern": "^[\\p{L}\\p{M}\\s'\\-\\.]+$",
       "OrganizationNameValidationPattern": "^[\\p{L}\\p{M}\\p{N}\\s'\\-\\.&#/,()]+$",
       "EnableNoHtmlTagsValidation": true,
-      "EnableScriptInjectionValidation": true
+      "EnableScriptInjectionValidation": true,
+      "MaxAddressesPerRequest": 100,
+      "MaxAddressesPerMember": 1000
     }
   }
 }
@@ -45,6 +47,8 @@ The module includes server-side input validation to prevent stored XSS attacks. 
 | `OrganizationNameValidationPattern` | `^[\p{L}\p{M}\p{N}\s'\-\.&#/,()]+$` | Allow-list regex for organization name fields. Additionally permits numbers, `&`, `#`, `/`, `,`, `(`, `)` for names like "3M", "AT&T", "H&M". Set to empty string to disable. |
 | `EnableNoHtmlTagsValidation` | `true` | Rejects HTML tags (`<...>`) in free-text fields: username, phones, salutation, and the address name, address lines, city, region, country, postal code, zip and phone. When a name pattern is set to an empty string, the names it covers are checked for HTML tags instead. Set to `false` to disable. |
 | `EnableScriptInjectionValidation` | `true` | Rejects script injection patterns (`<script>`, `javascript:`, `vbscript:`, `data:text/html`) in free-text fields (description). Set to `false` to disable. |
+| `MaxAddressesPerRequest` | `100` | The most addresses one `updateMemberAddresses`, `updateContact`, `updateOrganization` or `requestRegistration` request can send. A larger request is rejected with the `TooManyAddresses` error code. Set to `0` to disable. |
+| `MaxAddressesPerMember` | `1000` | The most addresses `updateMemberAddresses` can add up to in one contact's or organization's address book. An address book that is already larger is kept and its addresses can still be changed or deleted; new ones are rejected with the `TooManyAddresses` error code. Set to `0` to disable. |
 
 > Validation runs on the saved member with the changes applied, so a contact or organization whose stored address already breaks a rule gets the validation error on its next update until that address is corrected.
 

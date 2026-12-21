@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using System.Reflection;
 using System.Threading;
 using System.Threading.Tasks;
@@ -117,6 +118,28 @@ public class RegisterRequestCommandHandlerTests : MoqHelper
         Assert.True(result.AccountCreationResult?.Succeeded);
         Assert.False(createdAccount.EmailConfirmed);
         Assert.Null(createdAccount.LockoutEnd);
+    }
+
+    [Fact]
+    public async Task Handle_OrganizationWithMoreAddressesThanAllowed_ReportsErrorAndCreatesNoAccount()
+    {
+        // Registration is anonymous: the number of organization addresses is bounded like any other request
+        SetupCommonMocks();
+        _mapperMock
+            .Setup(m => m.ToOrganization(It.IsAny<RegisteredOrganization>()))
+            .Returns(new Organization
+            {
+                Id = "org-1",
+                Name = "Test Org",
+                Addresses = Enumerable.Range(0, 101).Select(i => new Address { Line1 = $"Street {i}" }).ToList(),
+            });
+        var handler = BuildCapturingHandler();
+
+        var result = await handler.Handle(BuildCommand(withOrganization: true), CancellationToken.None);
+
+        Assert.False(result.AccountCreationResult?.Succeeded);
+        Assert.Contains(result.AccountCreationResult.Errors, x => x.Code == ProfileExperienceApiModule.Data.ModuleConstants.ValidationErrorCodes.TooManyAddresses);
+        _accountServiceMock.Verify(x => x.CreateAccountAsync(It.IsAny<ApplicationUser>()), Times.Never);
     }
 
     private void SetupCommonMocks()
