@@ -33,7 +33,9 @@ The module includes server-side input validation to prevent stored XSS attacks. 
       "NameValidationPattern": "^[\\p{L}\\p{M}\\s'\\-\\.]+$",
       "OrganizationNameValidationPattern": "^[\\p{L}\\p{M}\\p{N}\\s'\\-\\.&#/,()]+$",
       "EnableNoHtmlTagsValidation": true,
-      "EnableScriptInjectionValidation": true
+      "EnableScriptInjectionValidation": true,
+      "MaxAddressesPerRequest": 100,
+      "MaxAddressesPerMember": 1000
     }
   }
 }
@@ -45,6 +47,8 @@ The module includes server-side input validation to prevent stored XSS attacks. 
 | `OrganizationNameValidationPattern` | `^[\p{L}\p{M}\p{N}\s'\-\.&#/,()]+$` | Allow-list regex for organization name fields. Additionally permits numbers, `&`, `#`, `/`, `,`, `(`, `)` for names like "3M", "AT&T", "H&M". Set to empty string to disable. |
 | `EnableNoHtmlTagsValidation` | `true` | Rejects HTML tags (`<...>`) in non-name fields (username, phone, address lines, city). Set to `false` to disable. |
 | `EnableScriptInjectionValidation` | `true` | Rejects script injection patterns (`<script>`, `javascript:`, `vbscript:`, `data:text/html`) in free-text fields (description). Set to `false` to disable. |
+| `MaxAddressesPerRequest` | `100` | The most addresses one `updateMemberAddresses`, `updateContact`, `updateOrganization` or `requestRegistration` request can send. A larger request is rejected with the `TooManyAddresses` error code. Set to `0` to disable. |
+| `MaxAddressesPerMember` | `1000` | The most addresses `updateMemberAddresses` can add up to in one contact's or organization's address book. An address book that is already larger is kept and its addresses can still be changed or deleted; new ones are rejected with the `TooManyAddresses` error code. Set to `0` to disable. |
 
 > MaxLength constraints are always enforced regardless of configuration.
 

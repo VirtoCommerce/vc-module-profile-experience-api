@@ -34,6 +34,7 @@ namespace VirtoCommerce.ProfileExperienceApiModule.Data
             public const string HtmlTagsNotAllowed = "HtmlTagsNotAllowed";
             public const string UnsafeContent = "UnsafeContent";
             public const string InvalidEmail = "InvalidEmail";
+            public const string TooManyAddresses = "TooManyAddresses";
         }
     }
 }
