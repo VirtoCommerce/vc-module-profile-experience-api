@@ -10,12 +10,15 @@ namespace VirtoCommerce.ProfileExperienceApiModule.Data.Services
     {
         private readonly Func<UserManager<ApplicationUser>> _userManagerFactory;
         private readonly Func<RoleManager<Role>> _roleManagerFactory;
+        private readonly IUserLockoutService _userLockoutService;
 
         public AccountsService(Func<UserManager<ApplicationUser>> userManagerFactory,
-            Func<RoleManager<Role>> roleManagerFactory)
+            Func<RoleManager<Role>> roleManagerFactory,
+            IUserLockoutService userLockoutService)
         {
             _userManagerFactory = userManagerFactory;
             _roleManagerFactory = roleManagerFactory;
+            _userLockoutService = userLockoutService;
         }
 
         public async Task<IdentityResult> CreateAccountAsync(ApplicationUser account)
@@ -70,7 +73,7 @@ namespace VirtoCommerce.ProfileExperienceApiModule.Data.Services
             var user = await userManager.FindByIdAsync(id);
             if (user != null)
             {
-                result = await userManager.SetLockoutEndDateAsync(user, DateTimeOffset.MaxValue);
+                result = await _userLockoutService.LockAsync(user);
             }
 
             return result;
@@ -85,7 +88,7 @@ namespace VirtoCommerce.ProfileExperienceApiModule.Data.Services
             var user = await userManager.FindByIdAsync(id);
             if (user != null && user.LockoutEnd != null)
             {
-                result = await userManager.SetLockoutEndDateAsync(user, DateTimeOffset.MinValue.ToUniversalTime());
+                result = await _userLockoutService.UnlockAsync(user);
             }
 
             return result;
