@@ -60,9 +60,14 @@ namespace VirtoCommerce.ProfileExperienceApiModule.Data.Commands
 
                 if (identityResult.Succeeded)
                 {
-                    await userManager.SetLockoutEndDateAsync(user, null);
-
                     var contact = await _memberService.GetByIdAsync(user.MemberId) as Contact;
+
+                    // Confirming the email lifts only the lock that registration set while the email was unverified,
+                    // never a lock set by an operator
+                    if (await IsLockedPendingEmailVerificationAsync(user, contact))
+                    {
+                        await userManager.SetLockoutEndDateAsync(user, null);
+                    }
 
                     await ApproveContactAsync(contact);
                     await SendRegistrationNotification(user, contact, cancellationToken);
@@ -73,6 +78,22 @@ namespace VirtoCommerce.ProfileExperienceApiModule.Data.Commands
             result.Succeeded = identityResult?.Succeeded ?? false;
 
             return result;
+        }
+
+        /// <summary>
+        /// Registration in a store that requires email verification locks the account (and sets the contact status to Locked).
+        /// </summary>
+        protected virtual async Task<bool> IsLockedPendingEmailVerificationAsync(ApplicationUser user, Contact contact)
+        {
+            if (contact != null)
+            {
+                return contact.Status == ModuleConstants.ContactStatuses.Locked;
+            }
+
+            // An account without a contact (createUser) was locked by the store's required verification flow
+            var store = await _storeService.GetByIdAsync(user.StoreId);
+
+            return store?.GetEmailVerificationFlow() == ModuleConstants.RegistrationFlows.EmailVerificationRequired;
         }
 
         protected virtual async Task ApproveContactAsync(Contact contact)
