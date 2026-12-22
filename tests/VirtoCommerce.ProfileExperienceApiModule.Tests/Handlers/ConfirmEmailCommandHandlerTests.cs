@@ -81,6 +81,39 @@ namespace VirtoCommerce.ProfileExperienceApiModule.Tests.Handlers
             _memberServiceMock.Verify(x => x.SaveChangesAsync(It.IsAny<Member[]>()), Times.Never);
         }
 
+        [Theory]
+        [InlineData(ModuleConstants.ContactStatuses.Locked, true)]
+        [InlineData(ModuleConstants.ContactStatuses.Approved, false)]
+        public async Task Handle_LiftsOnlyRegistrationLock(string contactStatus, bool expectUnlock)
+        {
+            // Arrange (VCST-7207): an operator lock (contact not Locked) survives email confirmation
+            var user = new ApplicationUser { Id = "user-1", UserName = "test@test.com", MemberId = "contact-1", StoreId = "store-1" };
+            var contact = new Contact { Id = "contact-1", Status = contactStatus };
+
+            _userManagerMock.Setup(x => x.FindByIdAsync("user-1")).ReturnsAsync(user);
+            _userManagerMock.Setup(x => x.ConfirmEmailAsync(user, It.IsAny<string>())).ReturnsAsync(IdentityResult.Success);
+            _userManagerMock.Setup(x => x.SetLockoutEndDateAsync(user, null)).ReturnsAsync(IdentityResult.Success);
+            _memberServiceMock.Setup(x => x.GetByIdAsync("contact-1", It.IsAny<string>())).ReturnsAsync(contact);
+            _memberServiceMock.Setup(x => x.SaveChangesAsync(It.IsAny<Member[]>())).Returns(Task.CompletedTask);
+            _storeServiceMock
+                .Setup(x => x.GetAsync(It.IsAny<System.Collections.Generic.IList<string>>(), It.IsAny<string>(), It.IsAny<bool>()))
+                .ReturnsAsync([new VirtoCommerce.StoreModule.Core.Model.Store
+                {
+                    Id = "store-1",
+                    Settings =
+                    [
+                        new VirtoCommerce.Platform.Core.Settings.ObjectSettingEntry(VirtoCommerce.StoreModule.Core.ModuleConstants.Settings.General.EmailVerificationEnabled) { Value = true },
+                        new VirtoCommerce.Platform.Core.Settings.ObjectSettingEntry(VirtoCommerce.StoreModule.Core.ModuleConstants.Settings.General.EmailVerificationRequired) { Value = true },
+                    ],
+                }]);
+
+            // Act
+            await BuildHandler().Handle(new ConfirmEmailCommand { UserId = "user-1", Token = "token" }, CancellationToken.None);
+
+            // Assert
+            _userManagerMock.Verify(x => x.SetLockoutEndDateAsync(user, null), expectUnlock ? Times.Once() : Times.Never());
+        }
+
         private ConfirmEmailCommandHandler BuildHandler()
         {
             var userManager = _userManagerMock.Object;
