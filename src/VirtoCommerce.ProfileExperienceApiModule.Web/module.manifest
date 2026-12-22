@@ -4,7 +4,7 @@
   <version>3.1020.8</version>
   <version-tag />
 
-  <platformVersion>3.1076.13</platformVersion>
+  <platformVersion>3.1076.32</platformVersion>
   <dependencies>
     <dependency id="VirtoCommerce.Customer" version="3.1029.2" />
     <dependency id="VirtoCommerce.Marketing" version="3.1009.0" optional="true" />
