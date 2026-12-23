@@ -44,6 +44,7 @@ namespace VirtoCommerce.ProfileExperienceApiModule.Data.Commands
         private readonly IOptions<FrontendSecurityOptions> _securityOptions;
         private readonly IMediator _mediator;
         private readonly IOrganizationMembershipService _organizationMembershipService;
+        private readonly InputValidationOptions _validationOptions;
 
         protected AddressValidator AddressValidator { get; }
 
@@ -68,6 +69,27 @@ namespace VirtoCommerce.ProfileExperienceApiModule.Data.Commands
             IOptions<FrontendSecurityOptions> securityOptions,
             IMediator mediator,
             IOrganizationMembershipService organizationMembershipService)
+            : this(mapper, dynamicPropertyUpdater, memberService, storeService, notificationSearchService, notificationSender, accountService,
+                contactValidator, accountValidator, addressValidator, organizationValidator, securityOptions, mediator, organizationMembershipService,
+                Options.Create(new InputValidationOptions()))
+        {
+        }
+
+        public RegisterRequestCommandHandler(IProfileExperienceApiModuleMapper mapper,
+            IDynamicPropertyUpdaterService dynamicPropertyUpdater,
+            IMemberService memberService,
+            IStoreService storeService,
+            INotificationSearchService notificationSearchService,
+            INotificationSender notificationSender,
+            IAccountService accountService,
+            NewContactValidator contactValidator,
+            AccountValidator accountValidator,
+            AddressValidator addressValidator,
+            OrganizationValidator organizationValidator,
+            IOptions<FrontendSecurityOptions> securityOptions,
+            IMediator mediator,
+            IOrganizationMembershipService organizationMembershipService,
+            IOptions<InputValidationOptions> validationOptions)
 #pragma warning restore S107
         {
             _mapper = mapper;
@@ -82,7 +104,13 @@ namespace VirtoCommerce.ProfileExperienceApiModule.Data.Commands
             _securityOptions = securityOptions;
             _mediator = mediator;
             _organizationMembershipService = organizationMembershipService;
+            _validationOptions = validationOptions.Value;
         }
+
+        /// <summary>
+        /// Registration is anonymous and every organization address is validated and saved, so their number is bounded.
+        /// </summary>
+        protected virtual int MaxAddressesPerRequest => _validationOptions.MaxAddressesPerRequest;
 
         public virtual async Task<RegisterOrganizationResult> Handle(RegisterRequestCommand request, CancellationToken cancellationToken)
         {
@@ -271,7 +299,13 @@ namespace VirtoCommerce.ProfileExperienceApiModule.Data.Commands
 
             // Contact and organization addresses are validated by the contact and organization validators
 
-            var validationResults = await Task.WhenAll(validationTasks);
+            var validationResults = (await Task.WhenAll(validationTasks)).ToList();
+
+            var addressCountFailure = AddressCountLimits.ValidateRequest(organization?.Addresses, MaxAddressesPerRequest, "Organization.Addresses");
+            if (addressCountFailure != null)
+            {
+                validationResults.Add(new ValidationResult([addressCountFailure]));
+            }
 
             if (validationResults.Any(x => !x.IsValid))
             {

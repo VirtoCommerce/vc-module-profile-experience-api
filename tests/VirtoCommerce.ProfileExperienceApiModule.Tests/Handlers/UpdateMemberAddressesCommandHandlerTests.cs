@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -54,11 +55,137 @@ namespace VirtoCommerce.ProfileExperienceApiModule.Tests.Handlers
             _repositoryMock.Verify(x => x.SaveAsync(aggregate), Times.Once);
         }
 
-        private UpdateMemberAddressesCommandHandler CreateHandler()
+        [Fact]
+        public async Task Handle_MoreAddressesThanAllowedPerRequest_RejectsBeforeLoadingTheMember()
         {
-            return new UpdateMemberAddressesCommandHandler(
+            var command = new UpdateMemberAddressesCommand(MemberId, CreateAddresses(101));
+
+            var exception = await Assert.ThrowsAsync<ValidationException>(() => CreateHandler().Handle(command, CancellationToken.None));
+
+            exception.Errors.Should().ContainSingle(x => x.ErrorCode == ModuleConstants.ValidationErrorCodes.TooManyAddresses);
+            _repositoryMock.Verify(x => x.GetMemberAggregateRootByIdAsync<MemberAggregateRootBase>(It.IsAny<string>()), Times.Never);
+        }
+
+        [Fact]
+        public async Task Handle_RequestLimitFromConfiguration_IsApplied()
+        {
+            var options = new InputValidationOptions { MaxAddressesPerRequest = 2 };
+            var command = new UpdateMemberAddressesCommand(MemberId, CreateAddresses(3));
+
+            var exception = await Assert.ThrowsAsync<ValidationException>(() => CreateHandler(options).Handle(command, CancellationToken.None));
+
+            exception.Errors.Single().ErrorMessage.Should().Be("No more than 2 addresses can be saved at once.");
+        }
+
+        [Fact]
+        public async Task Handle_LimitsTurnedOff_SavesEveryAddress()
+        {
+            var aggregate = SetupMember(CreateAddresses(5, "Old"));
+            var options = new InputValidationOptions { MaxAddressesPerRequest = 0, MaxAddressesPerMember = 0 };
+
+            await CreateHandler(options).Handle(new UpdateMemberAddressesCommand(MemberId, CreateAddresses(150)), CancellationToken.None);
+
+            aggregate.Member.Addresses.Should().HaveCount(155);
+            _repositoryMock.Verify(x => x.SaveAsync(aggregate), Times.Once);
+        }
+
+        [Fact]
+        public async Task Handle_AddressBookWouldGrowPastTheLimit_RejectsAndSavesNothing()
+        {
+            SetupMember(CreateAddresses(999, "Old"));
+            var options = new InputValidationOptions { MaxAddressesPerMember = 1000 };
+
+            var exception = await Assert.ThrowsAsync<ValidationException>(() =>
+                CreateHandler(options).Handle(new UpdateMemberAddressesCommand(MemberId, CreateAddresses(2)), CancellationToken.None));
+
+            exception.Errors.Single().ErrorCode.Should().Be(ModuleConstants.ValidationErrorCodes.TooManyAddresses);
+            exception.Errors.Single().ErrorMessage.Should().Be("An address book can hold no more than 1000 addresses.");
+            _repositoryMock.Verify(x => x.SaveAsync(It.IsAny<IMemberAggregateRoot>()), Times.Never);
+        }
+
+        [Fact]
+        public async Task Handle_AddressBookReachesTheLimit_Saves()
+        {
+            var aggregate = SetupMember(CreateAddresses(999, "Old"));
+
+            await CreateHandler().Handle(new UpdateMemberAddressesCommand(MemberId, CreateAddresses(1)), CancellationToken.None);
+
+            aggregate.Member.Addresses.Should().HaveCount(1000);
+            _repositoryMock.Verify(x => x.SaveAsync(aggregate), Times.Once);
+        }
+
+        [Fact]
+        public async Task Handle_AddressBookAlreadyLargerThanTheLimit_CanStillBeEdited()
+        {
+            // Address books saved before the limit existed keep working: an address can be changed, only not added
+            var existing = CreateAddresses(1200, "Old");
+            var aggregate = SetupMember(existing);
+            var edited = CreateAddress("Edited");
+            edited.Key = existing[10].Key;
+
+            await CreateHandler().Handle(new UpdateMemberAddressesCommand(MemberId, [edited]), CancellationToken.None);
+
+            aggregate.Member.Addresses.Should().HaveCount(1200);
+            aggregate.Member.Addresses[10].FirstName.Should().Be("Edited");
+            _repositoryMock.Verify(x => x.SaveAsync(aggregate), Times.Once);
+        }
+
+        [Fact]
+        public async Task Handle_HandlerBuiltWithoutOptions_UsesDefaultLimits()
+        {
+            // The constructor without options is kept for derived handlers and applies the default limits
+            var handler = new UpdateMemberAddressesCommandHandler(
                 _repositoryMock.Object,
                 new AddressValidator(Options.Create(new InputValidationOptions())));
+
+            var exception = await Assert.ThrowsAsync<ValidationException>(() =>
+                handler.Handle(new UpdateMemberAddressesCommand(MemberId, CreateAddresses(101)), CancellationToken.None));
+
+            exception.Errors.Single().ErrorCode.Should().Be(ModuleConstants.ValidationErrorCodes.TooManyAddresses);
+        }
+
+        [Fact]
+        public async Task Handle_SeveralNewAddressesWithoutKeys_SavesEveryOne()
+        {
+            var aggregate = SetupMember(CreateAddresses(1, "Old"));
+            var newAddresses = CreateAddresses(3, "New");
+            newAddresses.ForEach(x => x.Key = null);
+
+            await CreateHandler().Handle(new UpdateMemberAddressesCommand(MemberId, newAddresses), CancellationToken.None);
+
+            aggregate.Member.Addresses.Select(x => x.Line1).Should().Equal("Old street 0", "New street 0", "New street 1", "New street 2");
+        }
+
+        private ContactAggregate SetupMember(List<Address> addresses)
+        {
+            var aggregate = new ContactAggregate { Member = new Contact { Addresses = addresses } };
+            _repositoryMock
+                .Setup(x => x.GetMemberAggregateRootByIdAsync<MemberAggregateRootBase>(MemberId))
+                .ReturnsAsync(aggregate);
+            return aggregate;
+        }
+
+        private UpdateMemberAddressesCommandHandler CreateHandler(InputValidationOptions options = null)
+        {
+            options ??= new InputValidationOptions();
+            return new UpdateMemberAddressesCommandHandler(
+                _repositoryMock.Object,
+                new AddressValidator(Options.Create(options)),
+                Options.Create(options));
+        }
+
+        private static List<Address> CreateAddresses(int count, string city = "City")
+        {
+            // Distinct addresses, so none of them is dropped as a duplicate
+            return Enumerable.Range(0, count)
+                .Select(i =>
+                {
+                    var address = CreateAddress("Jane");
+                    address.Line1 = $"{city} street {i}";
+                    address.Key = $"{city}-{i}";
+                    return address;
+                })
+                .ToList();
         }
 
         private static Address CreateAddress(string firstName)
