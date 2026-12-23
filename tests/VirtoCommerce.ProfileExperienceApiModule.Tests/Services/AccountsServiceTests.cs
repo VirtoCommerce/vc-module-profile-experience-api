@@ -1,9 +1,10 @@
 using System;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Identity;
-using Microsoft.Extensions.DependencyInjection;
 using Moq;
+using VirtoCommerce.Platform.Core.Common;
 using VirtoCommerce.Platform.Core.Security;
+using VirtoCommerce.Platform.Security;
 using VirtoCommerce.ProfileExperienceApiModule.Data.Services;
 using Xunit;
 
@@ -13,14 +14,21 @@ namespace VirtoCommerce.ProfileExperienceApiModule.Tests.Services
     {
         private readonly Mock<UserManager<ApplicationUser>> _userManagerMock = new(Mock.Of<IUserStore<ApplicationUser>>(), null, null, null, null, null, null, null, null);
         private readonly Mock<IUserLockoutService> _lockoutServiceMock = new();
-        private readonly Mock<IServiceScope> _scopeMock = new();
+        private readonly Mock<IScopedFactory<IUserLockoutService>> _lockoutServiceFactoryMock = new();
+        private readonly Mock<IScopedService<IUserLockoutService>> _scopedLockoutServiceMock = new();
+
+        public AccountsServiceTests()
+        {
+            _scopedLockoutServiceMock.Setup(x => x.Service).Returns(_lockoutServiceMock.Object);
+            _lockoutServiceFactoryMock.Setup(x => x.Create()).Returns(_scopedLockoutServiceMock.Object);
+        }
 
         private AccountsService CreateService()
         {
             return new AccountsService(
                 () => _userManagerMock.Object,
                 () => null,
-                () => (_lockoutServiceMock.Object, _scopeMock.Object));
+                _lockoutServiceFactoryMock.Object);
         }
 
         [Fact]
@@ -37,7 +45,7 @@ namespace VirtoCommerce.ProfileExperienceApiModule.Tests.Services
             // Assert
             Assert.True(result.Succeeded);
             _lockoutServiceMock.Verify(x => x.LockAsync(user), Times.Once);
-            _scopeMock.Verify(x => x.Dispose(), Times.Once);
+            _scopedLockoutServiceMock.Verify(x => x.Dispose(), Times.Once);
         }
 
         [Fact]
@@ -45,7 +53,7 @@ namespace VirtoCommerce.ProfileExperienceApiModule.Tests.Services
         {
             // Arrange
             var user = new ApplicationUser { Id = "user-1" };
-            var failed = IdentityResult.Failed(new IdentityError { Code = "sessions_not_terminated" });
+            var failed = IdentityResult.Failed(CommonErrorDescriber.SessionsNotTerminated());
             _userManagerMock.Setup(x => x.FindByIdAsync(user.Id)).ReturnsAsync(user);
             _lockoutServiceMock.Setup(x => x.LockAsync(user)).ReturnsAsync(failed);
 
@@ -84,7 +92,7 @@ namespace VirtoCommerce.ProfileExperienceApiModule.Tests.Services
             // Assert
             Assert.True(result.Succeeded);
             _lockoutServiceMock.Verify(x => x.UnlockAsync(user), Times.Once);
-            _scopeMock.Verify(x => x.Dispose(), Times.Once);
+            _scopedLockoutServiceMock.Verify(x => x.Dispose(), Times.Once);
         }
 
         [Fact]

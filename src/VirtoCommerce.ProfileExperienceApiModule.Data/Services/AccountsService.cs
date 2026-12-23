@@ -1,7 +1,6 @@
 using System;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Identity;
-using Microsoft.Extensions.DependencyInjection;
 using VirtoCommerce.Platform.Core.Common;
 using VirtoCommerce.Platform.Core.Security;
 
@@ -11,11 +10,11 @@ namespace VirtoCommerce.ProfileExperienceApiModule.Data.Services
     {
         private readonly Func<UserManager<ApplicationUser>> _userManagerFactory;
         private readonly Func<RoleManager<Role>> _roleManagerFactory;
-        private readonly Func<(IUserLockoutService LockoutService, IServiceScope Scope)> _userLockoutServiceFactory;
+        private readonly IScopedFactory<IUserLockoutService> _userLockoutServiceFactory;
 
         public AccountsService(Func<UserManager<ApplicationUser>> userManagerFactory,
             Func<RoleManager<Role>> roleManagerFactory,
-            Func<(IUserLockoutService LockoutService, IServiceScope Scope)> userLockoutServiceFactory)
+            IScopedFactory<IUserLockoutService> userLockoutServiceFactory)
         {
             _userManagerFactory = userManagerFactory;
             _roleManagerFactory = roleManagerFactory;
@@ -74,11 +73,8 @@ namespace VirtoCommerce.ProfileExperienceApiModule.Data.Services
             var user = await userManager.FindByIdAsync(id);
             if (user != null)
             {
-                var (lockoutService, scope) = _userLockoutServiceFactory();
-                using (scope)
-                {
-                    result = await lockoutService.LockAsync(user);
-                }
+                using var scoped = _userLockoutServiceFactory.Create();
+                result = await scoped.Service.LockAsync(user);
             }
 
             return result;
@@ -93,11 +89,8 @@ namespace VirtoCommerce.ProfileExperienceApiModule.Data.Services
             var user = await userManager.FindByIdAsync(id);
             if (user != null)
             {
-                var (lockoutService, scope) = _userLockoutServiceFactory();
-                using (scope)
-                {
-                    result = await lockoutService.UnlockAsync(user);
-                }
+                using var scoped = _userLockoutServiceFactory.Create();
+                result = await scoped.Service.UnlockAsync(user);
             }
 
             return result;
