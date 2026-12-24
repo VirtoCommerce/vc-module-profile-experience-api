@@ -6,6 +6,8 @@ using System.Threading.Tasks;
 using FluentValidation.Results;
 using MediatR;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using VirtoCommerce.CustomerModule.Core.Model;
 using VirtoCommerce.CustomerModule.Core.Services;
@@ -45,6 +47,7 @@ namespace VirtoCommerce.ProfileExperienceApiModule.Data.Commands
         private readonly IMediator _mediator;
         private readonly IOrganizationMembershipService _organizationMembershipService;
         private readonly InputValidationOptions _validationOptions;
+        private readonly ILogger<RegisterRequestCommandHandler> _logger;
 
         protected AddressValidator AddressValidator { get; }
 
@@ -90,6 +93,28 @@ namespace VirtoCommerce.ProfileExperienceApiModule.Data.Commands
             IMediator mediator,
             IOrganizationMembershipService organizationMembershipService,
             IOptions<InputValidationOptions> validationOptions)
+            : this(mapper, dynamicPropertyUpdater, memberService, storeService, notificationSearchService, notificationSender, accountService,
+                contactValidator, accountValidator, addressValidator, organizationValidator, securityOptions, mediator, organizationMembershipService,
+                validationOptions, NullLogger<RegisterRequestCommandHandler>.Instance)
+        {
+        }
+
+        public RegisterRequestCommandHandler(IProfileExperienceApiModuleMapper mapper,
+            IDynamicPropertyUpdaterService dynamicPropertyUpdater,
+            IMemberService memberService,
+            IStoreService storeService,
+            INotificationSearchService notificationSearchService,
+            INotificationSender notificationSender,
+            IAccountService accountService,
+            NewContactValidator contactValidator,
+            AccountValidator accountValidator,
+            AddressValidator addressValidator,
+            OrganizationValidator organizationValidator,
+            IOptions<FrontendSecurityOptions> securityOptions,
+            IMediator mediator,
+            IOrganizationMembershipService organizationMembershipService,
+            IOptions<InputValidationOptions> validationOptions,
+            ILogger<RegisterRequestCommandHandler> logger)
 #pragma warning restore S107
         {
             _mapper = mapper;
@@ -105,6 +130,7 @@ namespace VirtoCommerce.ProfileExperienceApiModule.Data.Commands
             _mediator = mediator;
             _organizationMembershipService = organizationMembershipService;
             _validationOptions = validationOptions.Value;
+            _logger = logger;
         }
 
         /// <summary>
@@ -131,7 +157,16 @@ namespace VirtoCommerce.ProfileExperienceApiModule.Data.Commands
             }
             catch
             {
-                await RollBackMembersCreationAsync(result);
+                try
+                {
+                    await RollBackMembersCreationAsync(result);
+                }
+                catch (Exception rollbackException)
+                {
+                    // Must not replace the exception that made the registration fail
+                    _logger.LogError(rollbackException, "Failed to roll back a registration. Some of its records may remain stored.");
+                }
+
                 throw;
             }
 
@@ -441,22 +476,42 @@ namespace VirtoCommerce.ProfileExperienceApiModule.Data.Commands
             var ids = new[] { result.Organization?.Id, result.Contact?.Id }
                 .Where(x => x != null)
                 .ToArray();
-            await _memberService.DeleteAsync(ids);
 
-            result.Organization = null;
-            result.Contact = null;
-
-            if (result.AccountCreationResult?.AccountId != null)
+            try
             {
-                var account = await _accountService.GetAccountByIdAsync(result.AccountCreationResult.AccountId);
-                if (account != null)
-                {
-                    await _accountService.DeleteAccountAsync(account);
-                }
+                await _memberService.DeleteAsync(ids);
 
-                result.AccountCreationResult.AccountId = null;
-                result.AccountCreationResult.AccountName = null;
+                result.Organization = null;
+                result.Contact = null;
             }
+            finally
+            {
+                // A leftover account would block a retry with the same user name
+                await RollBackAccountCreationAsync(result);
+            }
+        }
+
+        private async Task RollBackAccountCreationAsync(RegisterOrganizationResult result)
+        {
+            var accountId = result.AccountCreationResult?.AccountId;
+            if (accountId == null)
+            {
+                return;
+            }
+
+            var account = await _accountService.GetAccountByIdAsync(accountId);
+            if (account != null)
+            {
+                var identityResult = await _accountService.DeleteAccountAsync(account);
+                if (!identityResult.Succeeded)
+                {
+                    _logger.LogError("Failed to delete account {AccountId} while rolling back a registration: {Errors}",
+                        accountId, string.Join(", ", identityResult.Errors.Select(x => x.Code)));
+                }
+            }
+
+            result.AccountCreationResult.AccountId = null;
+            result.AccountCreationResult.AccountName = null;
         }
 
         protected static void SetErrorResult(RegisterOrganizationResult result, string errorCode, string errorMessage, CancellationTokenSource source)
