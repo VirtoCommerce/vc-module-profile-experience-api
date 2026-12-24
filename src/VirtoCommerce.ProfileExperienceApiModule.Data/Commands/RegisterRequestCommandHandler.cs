@@ -125,7 +125,15 @@ namespace VirtoCommerce.ProfileExperienceApiModule.Data.Commands
                 return result;
             }
 
-            await ProcessRequestAsync(request, result, cancellationTokenSource);
+            try
+            {
+                await ProcessRequestAsync(request, result, cancellationTokenSource);
+            }
+            catch
+            {
+                await RollBackMembersCreationAsync(result);
+                throw;
+            }
 
             await AfterProcessRequestAsync(request, result, cancellationTokenSource);
 
@@ -186,6 +194,11 @@ namespace VirtoCommerce.ProfileExperienceApiModule.Data.Commands
                 return;
             }
 
+            // Save contact/org to result before storing them: the rollback deletes only what the result holds,
+            // and a save that throws may have stored the member already
+            result.Organization = organization;
+            result.Contact = contact;
+
             // Create Organization
             if (organization != null)
             {
@@ -198,16 +211,15 @@ namespace VirtoCommerce.ProfileExperienceApiModule.Data.Commands
             // Create Contact
             await _memberService.SaveChangesAsync(new Member[] { contact });
 
-            // Save contact/org to result
-            result.Organization = organization;
-            result.Contact = contact;
-
             // Create Security Account
             // The email is confirmed only through the confirmation link, never by registering it:
             // without verification the account can sign in, but its email stays unconfirmed
             account.EmailConfirmed = false;
             // lock account before confirming email
             LockAccount(account, requireAccountLock);
+
+            // Let the rollback find the account if its creation throws after storing it
+            result.AccountCreationResult = new AccountCreationResult { AccountId = account.Id };
 
             var identityResult = await _accountService.CreateAccountAsync(account);
             result.AccountCreationResult = ToAccountCreationResult(identityResult, account, requireAccountLock);

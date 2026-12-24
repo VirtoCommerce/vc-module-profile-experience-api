@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
@@ -140,6 +141,76 @@ public class RegisterRequestCommandHandlerTests : MoqHelper
         Assert.False(result.AccountCreationResult?.Succeeded);
         Assert.Contains(result.AccountCreationResult.Errors, x => x.Code == ProfileExperienceApiModule.Data.ModuleConstants.ValidationErrorCodes.TooManyAddresses);
         _accountServiceMock.Verify(x => x.CreateAccountAsync(It.IsAny<ApplicationUser>()), Times.Never);
+    }
+
+    [Theory]
+    [InlineData(nameof(Organization), true)]
+    [InlineData(nameof(Contact), false)]
+    [InlineData(nameof(Contact), true)]
+    public async Task Handle_MemberSaveThrows_LeavesNoMembersBehind(string failingMemberType, bool failsAfterCommit)
+    {
+        // Arrange: IMemberService publishes MemberChangedEvent after the commit, so a failed save can still leave the member stored
+        SetupCommonMocks();
+        var storedMembers = new Dictionary<string, Member>();
+        _memberServiceMock
+            .Setup(x => x.SaveChangesAsync(It.IsAny<Member[]>()))
+            .Returns<Member[]>(members =>
+            {
+                var member = members.Single();
+                var fails = member.MemberType == failingMemberType;
+                if (!fails || failsAfterCommit)
+                {
+                    storedMembers.Add(member.Id, member);
+                }
+
+                return fails ? Task.FromException(new InvalidOperationException("save failed")) : Task.CompletedTask;
+            });
+        _memberServiceMock
+            .Setup(x => x.DeleteAsync(It.IsAny<string[]>(), It.IsAny<string[]>()))
+            .Callback<string[], string[]>((ids, _) =>
+            {
+                foreach (var id in ids)
+                {
+                    storedMembers.Remove(id);
+                }
+            })
+            .Returns(Task.CompletedTask);
+        var handler = BuildCapturingHandler();
+
+        // Act
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => handler.Handle(BuildCommand(withOrganization: true), CancellationToken.None));
+
+        // Assert
+        Assert.Equal("save failed", exception.Message);
+        Assert.Empty(storedMembers);
+    }
+
+    [Fact]
+    public async Task Handle_AccountCreationThrowsAfterStoringTheAccount_DeletesTheAccount()
+    {
+        // Arrange
+        SetupCommonMocks();
+        ApplicationUser storedAccount = null;
+        _accountServiceMock
+            .Setup(x => x.CreateAccountAsync(It.IsAny<ApplicationUser>()))
+            .Callback<ApplicationUser>(account => storedAccount = account)
+            .ThrowsAsync(new InvalidOperationException("account creation failed"));
+        _accountServiceMock
+            .Setup(x => x.GetAccountByIdAsync(It.IsAny<string>()))
+            .ReturnsAsync((string id) => storedAccount?.Id == id ? storedAccount : null);
+        _accountServiceMock
+            .Setup(x => x.DeleteAccountAsync(It.IsAny<ApplicationUser>()))
+            .Callback<ApplicationUser>(_ => storedAccount = null)
+            .ReturnsAsync(IdentityResult.Success);
+        var handler = BuildCapturingHandler();
+
+        // Act
+        await Assert.ThrowsAsync<InvalidOperationException>(
+            () => handler.Handle(BuildCommand(withOrganization: true), CancellationToken.None));
+
+        // Assert
+        Assert.Null(storedAccount);
     }
 
     private void SetupCommonMocks()
