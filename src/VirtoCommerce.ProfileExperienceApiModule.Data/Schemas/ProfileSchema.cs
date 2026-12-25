@@ -31,6 +31,7 @@ using VirtoCommerce.ProfileExperienceApiModule.Data.Services;
 using VirtoCommerce.Xapi.Core.Extensions;
 using VirtoCommerce.Xapi.Core.Helpers;
 using VirtoCommerce.Xapi.Core.Infrastructure;
+using VirtoCommerce.Xapi.Core.Infrastructure.Captcha;
 using VirtoCommerce.Xapi.Core.Security.Authorization;
 using ProfilePermissions = VirtoCommerce.ProfileExperienceApiModule.Data.ModuleConstants.Security.Permissions;
 
@@ -276,7 +277,9 @@ namespace VirtoCommerce.ProfileExperienceApiModule.Data.Schemas
                                 var command = GetCommand<RegisterRequestCommand>(context);
                                 return await context.GetMediator().Send(command);
                             })
-                            .FieldType);
+                            .FieldType
+                            // Anonymous and sends e-mails: asks for a captcha when the captcha module says so; the internal verification e-mail needs no second token
+                            .RequireCaptcha(storeIdPath: $"{_commandName}.storeId", subjectPath: $"{_commandName}.account.email"));
 
             _ = schema.Mutation.AddField(FieldBuilder<ContactAggregate, ContactAggregate>
                             .Create("updateContact", GraphTypeExtensionHelper.GetActualType<ContactType>())
@@ -331,7 +334,11 @@ namespace VirtoCommerce.ProfileExperienceApiModule.Data.Schemas
 
                             return await context.GetMediator().Send(command);
                         })
-                        .FieldType);
+                        .FieldType
+                        // A signed-in caller gets the e-mail at their own address, whatever the request says: count that one
+                        .RequireCaptcha(
+                            storeId: context => context.GetArgumentPathValue($"{_commandName}.storeId"),
+                            subject: context => context.IsAuthenticated() ? context.GetCurrentUserId() : context.GetArgumentPathValue($"{_commandName}.email")));
 
             _ = schema.Mutation.AddField(FieldBuilder<RegisterOrganizationResult, IdentityResultResponse>
                         .Create("confirmEmail", GraphTypeExtensionHelper.GetActualType<CustomIdentityResultType>())
