@@ -279,7 +279,9 @@ namespace VirtoCommerce.ProfileExperienceApiModule.Data.Schemas
                             })
                             .FieldType
                             // Anonymous and sends e-mails: asks for a captcha when the captcha module says so; the internal verification e-mail needs no second token
-                            .RequireCaptcha(storeIdPath: $"{_commandName}.storeId", subjectPath: $"{_commandName}.account.email"));
+                            .RequireCaptcha(
+                                storeId: context => context.GetArgumentPathValue($"{_commandName}.storeId"),
+                                subject: context => GetRegistrationRecipient(GetCommand<RegisterRequestCommand>(context))));
 
             _ = schema.Mutation.AddField(FieldBuilder<ContactAggregate, ContactAggregate>
                             .Create("updateContact", GraphTypeExtensionHelper.GetActualType<ContactType>())
@@ -338,7 +340,7 @@ namespace VirtoCommerce.ProfileExperienceApiModule.Data.Schemas
                         // A signed-in caller gets the e-mail at their own address, whatever the request says: count that one
                         .RequireCaptcha(
                             storeId: context => context.GetArgumentPathValue($"{_commandName}.storeId"),
-                            subject: context => context.IsAuthenticated() ? context.GetCurrentUserId() : context.GetArgumentPathValue($"{_commandName}.email")));
+                            subject: context => context.IsAuthenticated() ? context.GetCurrentUserId() : GetVerificationRecipient(context)));
 
             _ = schema.Mutation.AddField(FieldBuilder<RegisterOrganizationResult, IdentityResultResponse>
                         .Create("confirmEmail", GraphTypeExtensionHelper.GetActualType<CustomIdentityResultType>())
@@ -728,6 +730,25 @@ namespace VirtoCommerce.ProfileExperienceApiModule.Data.Schemas
             var user = await signInManager.UserManager.FindByIdAsync(userId);
 
             return user != null;
+        }
+
+        /// <summary>
+        /// The address the registration e-mail goes to, as RegisterRequestCommandHandler chooses it: the first address of the organization, then the account.
+        /// It can be anybody's and can be repeated, while the account's e-mail is taken after the first registration.
+        /// </summary>
+        private static string GetRegistrationRecipient(RegisterRequestCommand command)
+        {
+            var address = command.Organization?.Addresses?.FirstOrDefault() ?? command.Organization?.Address;
+            return string.IsNullOrEmpty(address?.Email) ? command.Account?.Email : address.Email;
+        }
+
+        /// <summary>
+        /// SendVerifyEmailCommandHandler finds the account by the user id and looks at the e-mail only without it.
+        /// </summary>
+        private static string GetVerificationRecipient(IResolveFieldContext context)
+        {
+            var userId = context.GetArgumentPathValue($"{_commandName}.userId");
+            return string.IsNullOrEmpty(userId) ? context.GetArgumentPathValue($"{_commandName}.email") : userId;
         }
 
         private static T GetCommand<T>(IResolveFieldContext context) where T : class
