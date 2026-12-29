@@ -74,7 +74,7 @@ namespace VirtoCommerce.ProfileExperienceApiModule.Data.Services
             if (user != null)
             {
                 using var scoped = _userLockoutServiceFactory.Create();
-                result = await scoped.Service.LockAsync(user);
+                result = await scoped.Value.LockAsync(user);
             }
 
             return result;
@@ -90,7 +90,7 @@ namespace VirtoCommerce.ProfileExperienceApiModule.Data.Services
             if (user != null)
             {
                 using var scoped = _userLockoutServiceFactory.Create();
-                result = await scoped.Service.UnlockAsync(user);
+                result = await scoped.Value.UnlockAsync(user);
             }
 
             return result;

@@ -19,7 +19,7 @@ namespace VirtoCommerce.ProfileExperienceApiModule.Tests.Services
 
         public AccountsServiceTests()
         {
-            _scopedLockoutServiceMock.Setup(x => x.Service).Returns(_lockoutServiceMock.Object);
+            _scopedLockoutServiceMock.Setup(x => x.Value).Returns(_lockoutServiceMock.Object);
             _lockoutServiceFactoryMock.Setup(x => x.Create()).Returns(_scopedLockoutServiceMock.Object);
         }
 
